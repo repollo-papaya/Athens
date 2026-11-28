@@ -684,10 +684,14 @@ def handle_auto(store: Store, orl, calibration, doc: dict) -> None:
         if not (40 <= payload["egg_g"] <= 80 and 0 <= payload["protector_g"] <= 80 and 0 <= payload["altimeter_g"] <= 60):
             raise ValueError("egg, protector or altimeter weight is out of range")
         budget = min(600.0, max(45.0, float(job.get("budget_s", 180))))
+        motor_key = job.get("motor_key") or None
+        if motor_key is not None and (not isinstance(motor_key, str) or len(motor_key) > 40):
+            raise ValueError("motor_key must be a motor key such as 'F63R|Aerotech'")
         result = autodesign(orl, launch, calibration, target_ft=float(job.get("target_apogee_ft", 800)), budget_s=budget, payload=payload,
+                            motor_key=motor_key,
                             progress=lambda stage: store.update(doc, {"stage": stage[:120]}))
         store.update(doc, {"status": "done", "stage": "Done", "result": result}, server_time=["finished_at"])
-        print(f"{job_id}: done in {time.time() - t0:.0f}s — {len(result['designs'])} designs", flush=True)
+        print(f"{job_id}: done in {time.time() - t0:.0f}s — {len(result['designs'])} designs with {result.get('motor', '?')}", flush=True)
     except Exception as e:
         traceback.print_exc()
         store.update(doc, {"status": "failed", "error": f"{type(e).__name__}: {e}"[:500]}, server_time=["finished_at"])

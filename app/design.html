@@ -11,7 +11,7 @@
   /* Rocket builder: a white canvas with OpenRocket's "Add new component" buttons, one part editor,
      and three tabs (Build, Fly, Ask AI) so only one job is on screen at a time. */
   :root {
-    --bg: #f3f5f7; --surface: #ffffff; --canvas: #ffffff; --fg: #16202a; --muted: #5a6875; --line: #dbe1e7; --field: #f8fafb;
+    --wood: #ecd3a4; --bg: #f3f5f7; --surface: #ffffff; --canvas: #ffffff; --fg: #16202a; --muted: #5a6875; --line: #dbe1e7; --field: #f8fafb;
     --accent: #c2410c; --accent-fg: #ffffff;
     --ok-bg: #e7f5ec; --ok-line: #b6e0c4; --ok-fg: #1d6b3a;
     --warn-bg: #fdf3e2; --warn-line: #f0d3a0; --warn-fg: #8a5a0b;
@@ -25,7 +25,7 @@
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --bg: #0f151b; --surface: #17202a; --canvas: #121a22; --fg: #e6edf3; --muted: #94a3b1; --line: #2a3642; --field: #121a22;
+      --wood: #6e5430; --bg: #0f151b; --surface: #17202a; --canvas: #121a22; --fg: #e6edf3; --muted: #94a3b1; --line: #2a3642; --field: #121a22;
       --accent: #fb7a3c; --accent-fg: #1a0d05;
       --ok-bg: #12291c; --ok-line: #24573a; --ok-fg: #8fd9a8; --warn-bg: #2c2110; --warn-line: #5c4216; --warn-fg: #f2c879;
       --bad: #ff7a7a; --bad-bg: #2e1515;
@@ -35,7 +35,7 @@
     }
   }
   :root[data-theme="dark"] {
-    --bg: #0f151b; --surface: #17202a; --canvas: #121a22; --fg: #e6edf3; --muted: #94a3b1; --line: #2a3642; --field: #121a22;
+    --wood: #6e5430; --bg: #0f151b; --surface: #17202a; --canvas: #121a22; --fg: #e6edf3; --muted: #94a3b1; --line: #2a3642; --field: #121a22;
     --accent: #fb7a3c; --accent-fg: #1a0d05;
     --ok-bg: #12291c; --ok-line: #24573a; --ok-fg: #8fd9a8; --warn-bg: #2c2110; --warn-line: #5c4216; --warn-fg: #f2c879;
     --bad: #ff7a7a; --bad-bg: #2e1515;
@@ -72,7 +72,8 @@
   .sel { min-height: 2.5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--fg);
     font: 400 0.875rem var(--font-body); padding: 0.35rem 0.55rem; max-width: 100%; }
 
-  .tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--line); }
+  .tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+  @media (max-width: 30rem) { .tabs button { padding-inline: 0.7rem; } }
   .tabs button { border: 0; background: none; color: var(--muted); font: 500 0.9375rem var(--font-body); padding: 0.6rem 0.9rem; min-height: 2.75rem;
     border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; }
   .tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); }
@@ -84,6 +85,28 @@
   .save-state.ok { color: var(--ok-fg); }
   .lib { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
   .lib li.item { border: 1px solid var(--line); border-radius: 6px; padding: 0.6rem 0.7rem; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.3rem 0.75rem; align-items: center; }
+
+  /* Wood tab */
+  .wood-list { display: grid; gap: 0.9rem; margin-top: 0.9rem; }
+  .wood h3 { font-size: 0.9375rem; margin: 1rem 0 0.4rem; }
+  .sketch-wrap { border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); padding: 0.5rem; margin: 0.6rem 0; }
+  .sketch-wrap .sketch { display: block; width: 100%; height: auto; max-height: 22rem; font-family: var(--font-mono); }
+  .sketch-wrap.small .sketch { max-width: 16rem; margin: 0 auto; }
+  .wfacts { margin: 0.4rem 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.4rem; }
+  .wfacts div { border: 1px solid var(--line); border-radius: 6px; padding: 0.4rem 0.55rem; min-width: 0; }
+  .wfacts dt { font: 500 0.625rem/1.2 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  .wfacts dd { margin: 0.15rem 0 0; font: 500 0.875rem/1.3 var(--font-mono); overflow-wrap: anywhere; }
+  .wfacts .bad dd { color: var(--bad); } .wfacts .good dd { color: var(--ok-fg); }
+  .why-box { border-left: 3px solid var(--accent); background: var(--field); border-radius: 0 6px 6px 0; padding: 0.1rem 0.8rem 0.6rem; margin-top: 0.8rem; }
+  .why-box p { margin: 0; font-size: 0.875rem; line-height: 1.5; }
+  .wopts { list-style: none; margin: 0.3rem 0 0.6rem; padding: 0; display: grid; gap: 0.45rem; }
+  .wopt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.6rem; align-items: center; border: 1px solid var(--line); border-radius: 6px; padding: 0.55rem 0.7rem; }
+  .wopt.best { border-color: var(--accent); }
+  .wopt .why { display: block; font-size: 0.8125rem; color: var(--muted); margin-top: 0.15rem; line-height: 1.45; }
+  .btn.on { border-color: var(--accent); color: var(--accent); }
+  .motor-pick { display: grid; gap: 0.4rem; }
+  .choice { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.3rem; font: 400 0.8125rem/1.4 var(--font-mono); color: var(--muted); }
+  .choice li.on { color: var(--fg); font-weight: 600; }
   .lib li.item.current { border-color: var(--accent); }
   .lib .nm { font-weight: 600; overflow-wrap: anywhere; }
   .lib .meta { grid-column: 1 / -1; font: 400 0.8125rem/1.4 var(--font-mono); color: var(--muted); }
@@ -321,7 +344,8 @@
   <div class="tabs" role="tablist" aria-label="Builder">
     <button role="tab" id="tab-build" aria-selected="true" aria-controls="pane-build">Build</button>
     <button role="tab" id="tab-fly" aria-selected="false" aria-controls="pane-fly">Fly</button>
-    <button role="tab" id="tab-auto" aria-selected="false" aria-controls="pane-auto">Auto design</button>
+    <button role="tab" id="tab-auto" aria-selected="false" aria-controls="pane-auto">Auto</button>
+    <button role="tab" id="tab-wood" aria-selected="false" aria-controls="pane-wood">Wood</button>
     <button role="tab" id="tab-ai" aria-selected="false" aria-controls="pane-ai">Ask AI</button>
   </div>
 
@@ -416,12 +440,18 @@
   <section class="pane" id="pane-auto" role="tabpanel" aria-labelledby="tab-auto" hidden>
     <div class="card panel-pad">
       <h2>Design rockets automatically</h2>
-      <p class="note">The algorithm builds rockets from your parts (ARC foam nose, BT-80 with two eggs and the altimeter bay, transition, BT-70 with the motor mount and balsa fins), tries every approved motor, tries different fin shapes (swept, clipped delta, rectangular, elliptical, four fins) and tube lengths, sizes the fins, and tunes nose ballast, parachute and delay until each design hits the target. Every number comes from OpenRocket with your flight calibration. Launch conditions are the ones chosen on the Fly tab.</p>
+      <p class="note">The algorithm builds rockets from your parts (ARC foam nose, BT-80 with two eggs and the altimeter bay, transition, BT-70 with the motor mount and balsa fins), tries every approved motor (or only the one you pick) and keeps one motor for all designs, tries different fin shapes (swept, clipped delta, rectangular, elliptical, four fins) and tube lengths, sizes the fins, and tunes nose ballast, parachute and delay until each design hits the target. Every number comes from OpenRocket with your flight calibration. Launch conditions are the ones chosen on the Fly tab.</p>
       <div class="form">
         <label class="fld">Target apogee<span class="box"><input id="auto-target" type="number" inputmode="decimal" value="800" step="1"><span>ft</span></span>
           <span class="hint">Qualification 800 ft; Finals is 775–825 ft.</span></label>
         <label class="fld">How long to search<span class="box"><select id="auto-budget">
           <option value="120">Quick, about 2 min</option><option value="240" selected>Normal, about 4 min</option><option value="480">Thorough, about 8 min</option></select></span></label>
+        <div class="fld wide motor-pick">
+          <label for="auto-motor-filter">Motor</label>
+          <span class="box"><input id="auto-motor-filter" type="search" placeholder="Filter: F63, Aerotech, 24 mm, reload…" autocomplete="off" spellcheck="false"></span>
+          <span class="box"><select id="auto-motor" aria-label="Motor for every design"><option value="">Best motor for all designs</option></select></span>
+          <span class="hint" id="auto-motor-hint">Every design in a run uses one motor: the best one the search finds, or the one you pick.</span>
+        </div>
         <label class="fld">Each egg<span class="box"><input id="auto-egg" type="number" inputmode="decimal" value="59" step="any"><span>g</span></span></label>
         <label class="fld">Each egg protector<span class="box"><input id="auto-protector" type="number" inputmode="decimal" value="15" step="any"><span>g</span></span></label>
         <label class="fld">Altimeter<span class="box"><input id="auto-alt" type="number" inputmode="decimal" value="7" step="any"><span>g</span></span>
@@ -437,9 +467,27 @@
       <h2>Best designs</h2>
       <p class="note" id="auto-summary"></p>
       <div class="cands" id="auto-list"></div>
+      <details class="more" id="auto-choice-box" hidden><summary>How the motor was chosen</summary><ul class="choice" id="auto-choice"></ul></details>
       <details class="more"><summary>Motors screened</summary><p class="note" id="auto-screened"></p></details>
       <p class="note" id="auto-assume"></p>
     </div>
+  </section>
+
+  <!-- WOOD PARTS -->
+  <section class="pane" id="pane-wood" role="tabpanel" aria-labelledby="tab-wood" hidden>
+    <div class="card panel-pad">
+      <h2>Wood parts</h2>
+      <p class="note">Every wood part of the rocket on the Build tab, drawn with its dimensions: fins, centering rings, bulkheads, and the motor mount they sit on. Change a number or tap an option and the rocket, its weight and stability change straight away (Undo on the Build tab brings it back). Download DXF files for the laser cutter: millimetres, every copy laid out, cut lines on layer CUT, labels on LABELS, grain direction on GRAIN.</p>
+      <div class="form">
+        <label class="fld">Laser bed width<span class="box"><input id="wood-sheet" type="number" inputmode="decimal" value="280" step="1" min="80" max="1200"><span>mm</span></span>
+          <span class="hint">Parts wrap to a new row past this width.</span></label>
+        <label class="fld">Kerf<span class="box"><input id="wood-kerf" type="number" inputmode="decimal" value="0" step="0.05" min="0" max="1"><span>mm</span></span>
+          <span class="hint">Width the laser burns away; rings are drawn this much bigger outside and smaller inside so they fit snug. 0.1–0.2 mm is typical.</span></label>
+      </div>
+      <div class="actions"><button type="button" class="btn primary" id="wood-dxf-all">Download all wood parts as DXF</button></div>
+      <p class="note" id="wood-saved" role="status" aria-live="polite"></p>
+    </div>
+    <div id="wood-list" class="wood-list"></div>
   </section>
 
   <!-- ASK AI -->
@@ -480,6 +528,7 @@
 
 <script src="builder.js"></script>
 <script src="build-ui.js"></script>
+<script src="wood.js"></script>
 <script type="module" src="build-cloud.js"></script>
 </body>
 </html>

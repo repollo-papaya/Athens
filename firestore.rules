@@ -143,7 +143,7 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.resource.data.keys().hasAll(['schema_version', 'uid', 'created_at', 'status', 'weather', 'target_apogee_ft'])
         && request.resource.data.keys().hasOnly(['schema_version', 'uid', 'created_at', 'status', 'weather', 'target_apogee_ft',
-                                                 'budget_s', 'payload', 'conditions_id'])
+                                                 'budget_s', 'payload', 'conditions_id', 'motor_key'])
         && request.resource.data.schema_version == 1
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.created_at == request.time
@@ -153,7 +153,9 @@ service cloud.firestore {
         && (!('budget_s' in request.resource.data) || inRange(request.resource.data.budget_s, 45, 600))
         && (!('payload' in request.resource.data) || (request.resource.data.payload is map && request.resource.data.payload.size() <= 5))
         && (!('conditions_id' in request.resource.data) || (request.resource.data.conditions_id is string
-              && request.resource.data.conditions_id.size() <= 64));
+              && request.resource.data.conditions_id.size() <= 64))
+        && (!('motor_key' in request.resource.data) || (request.resource.data.motor_key is string
+              && request.resource.data.motor_key.size() > 0 && request.resource.data.motor_key.size() <= 40));
 
       allow read: if signedIn()
         && (resource == null || resource.data.uid == request.auth.uid || isWorker());
@@ -167,8 +169,8 @@ service cloud.firestore {
                && resource.data.claimed_by == request.auth.uid));
     }
 
-    // Saved rocket designs from the builder. Everyone signed in can see them (team library);
-    // only the account that saved one can change or delete it.
+    // Saved rocket designs from the builder: the team library. Everyone signed in can see them,
+    // rename them and delete them; only the account that saved one can change the rocket in it.
     function validDesign(d) {
       return d.keys().hasAll(['schema_version', 'uid', 'name', 'spec_json', 'summary', 'created_at', 'updated_at'])
         && d.keys().hasOnly(['schema_version', 'uid', 'name', 'spec_json', 'summary', 'created_at', 'updated_at'])
@@ -186,11 +188,12 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.created_at == request.time;
       allow update: if signedIn()
-        && resource.data.uid == request.auth.uid
         && validDesign(request.resource.data)
         && request.resource.data.uid == resource.data.uid
-        && request.resource.data.created_at == resource.data.created_at;
-      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+        && request.resource.data.created_at == resource.data.created_at
+        && (resource.data.uid == request.auth.uid
+            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'updated_at']));
+      allow delete: if signedIn();
     }
 
     match /connection_tests/{testId} {

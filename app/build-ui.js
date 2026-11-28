@@ -121,9 +121,9 @@
       return { type: "Transition", name: "Transition", shape: "CONICAL", shape_param: 0, length_mm: 50, fore_radius_mm: r, aft_radius_mm: Math.round(r * 0.85 * 100) / 100,
         fore_shoulder_length_mm: 0, aft_shoulder_length_mm: 0, thickness_mm: 1.5, filled: false, auto_radius: true, material: "Plastic (polystyrene)", finish_key: "NORMAL" }; } },
     trapezoid: { label: "Trapezoidal", icon: "fins", where: "outside", make: () => ({ type: "TrapezoidFinSet", name: "Fins", fin_count: 3, root_chord_mm: 70, tip_chord_mm: 30,
-      span_mm: 50, sweep_mm: 35, thickness_mm: 3, cross_section_key: "SQUARE", axial_method: "BOTTOM", axial_offset_mm: 0, material: "Balsa", finish_key: "NORMAL" }) },
+      span_mm: 50, sweep_mm: 35, thickness_mm: 1.6, cross_section_key: "SQUARE", axial_method: "BOTTOM", axial_offset_mm: 0, material: "Balsa", finish_key: "NORMAL" }) },
     elliptical: { label: "Elliptical", icon: "ellipse", where: "outside", make: () => ({ type: "EllipticalFinSet", name: "Elliptical fins", fin_count: 3, root_chord_mm: 70,
-      span_mm: 50, thickness_mm: 3, cross_section_key: "ROUNDED", axial_method: "BOTTOM", axial_offset_mm: 0, material: "Balsa", finish_key: "NORMAL" }) },
+      span_mm: 50, thickness_mm: 1.6, cross_section_key: "ROUNDED", axial_method: "BOTTOM", axial_offset_mm: 0, material: "Balsa", finish_key: "NORMAL" }) },
     railbutton: { label: "Rail Button", icon: "rail", where: "outside", make: () => ({ type: "RailButton", name: "Rail button", outer_diameter_mm: 9.7, inner_diameter_mm: 8.0,
       height_mm: 9.7, base_height_mm: 2, flange_height_mm: 1.5, screw_height_mm: 0, angle_deg: 180, length_mm: 0, mass_g: 2, weighed: true, axial_method: "MIDDLE", axial_offset_mm: 0, finish_key: "NORMAL" }) },
     launchlug: { label: "Launch Lug", icon: "lug", where: "outside", make: () => ({ type: "LaunchLug", name: "Launch lug", length_mm: 50, outer_radius_mm: 2.8, thickness_mm: 0.4,
@@ -162,8 +162,8 @@
       inner_radius_mm: 14.55, motor_mount: true, motor_overhang_mm: 0, axial_method: "BOTTOM", axial_offset_mm: 0, material: "Cardboard" }) },
     my_bt5: { label: "BT-5 mount (13 mm)", icon: "inner", where: "inside", mine: true, make: () => ({ type: "InnerTube", name: "BT-5 motor mount", length_mm: 70, outer_radius_mm: 6.91,
       inner_radius_mm: 6.6, motor_mount: !parts.some(p => p.motor_mount), motor_overhang_mm: 0, axial_method: "BOTTOM", axial_offset_mm: 0, material: "Paper (spiral tube)" }) },
-    my_fins: { label: "Balsa fins", icon: "fins", where: "outside", mine: true, make: () => ({ type: "TrapezoidFinSet", name: "Balsa fins", fin_count: 3, root_chord_mm: 90, tip_chord_mm: 40,
-      span_mm: 50, sweep_mm: 40, thickness_mm: 2.4, cross_section_key: "ROUNDED", axial_method: "BOTTOM", axial_offset_mm: -5, material: "Balsa", finish_key: "NORMAL" }) },
+    my_fins: { label: "1/16 balsa fins", icon: "fins", where: "outside", mine: true, make: () => ({ type: "TrapezoidFinSet", name: "Balsa fins", fin_count: 3, root_chord_mm: 90, tip_chord_mm: 40,
+      span_mm: 50, sweep_mm: 40, thickness_mm: 1.6, cross_section_key: "ROUNDED", axial_method: "BOTTOM", axial_offset_mm: -5, material: "Balsa", finish_key: "NORMAL" }) },
     my_rail: { label: "1010 rail button", icon: "rail", where: "outside", mine: true, make: () => fromTeam(7, { name: "1010 rail button", axial_method: "MIDDLE", axial_offset_mm: 0 }) },
     my_egg: { label: "Large egg", icon: "egg", where: "inside", mine: true, make: () => ({ type: "MassComponent", name: "Large egg", mass_g: 59, length_mm: 57, radius_mm: 22,
       weighed: true, axial_method: "TOP", axial_offset_mm: 0 }) },
@@ -960,6 +960,7 @@
     renderFly(r);
     renderDock(r);
     $("undo").disabled = !undoStack.length; $("redo").disabled = !redoStack.length;
+    dispatchEvent(new CustomEvent("builder-updated"));
     $("name").value = rocketName;
     const ss = $("save-state");
     ss.textContent = !parts.length ? "" : link.id && link.sig === saveSig() ? (link.own ? "Saved" : "Team design · save a copy to keep changes") : "Unsaved changes";
@@ -1004,11 +1005,13 @@
 
   // ---------------- tabs, zoom, units, templates ----------------
   function openTab(which) {
-    for (const t of ["build", "fly", "auto", "ai"]) { $("tab-" + t).setAttribute("aria-selected", String(t === which)); $("pane-" + t).hidden = t !== which; }
+    for (const t of TABS) { $("tab-" + t).setAttribute("aria-selected", String(t === which)); $("pane-" + t).hidden = t !== which; }
     if (which === "build") draw();
+    if (which === "wood") dispatchEvent(new CustomEvent("builder-updated"));
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
-  for (const t of ["build", "fly", "auto", "ai"]) $("tab-" + t).addEventListener("click", () => openTab(t));
+  const TABS = ["build", "fly", "auto", "wood", "ai"];
+  for (const t of TABS) $("tab-" + t).addEventListener("click", () => openTab(t));
   document.querySelectorAll("[data-zoom]").forEach(b => b.addEventListener("click", () => {
     zoom = Number(b.dataset.zoom); document.querySelectorAll("[data-zoom]").forEach(x => x.setAttribute("aria-pressed", String(x === b))); draw(); }));
   $("show-cgcp").addEventListener("change", draw);
@@ -1048,7 +1051,7 @@
       });
       openTab("build");
     },
-    openTab, alt, len,
+    openTab, alt, len, motors: () => menu,
     // ----- saved designs -----
     link: () => ({ ...link }),
     dirty: () => parts.length > 0 && !(link.id && link.sig === saveSig()),
@@ -1072,6 +1075,15 @@
     // A rocket made by the automatic designer: open it like a saved design, not linked to one.
     openSpec(name, specJson) { this.loadSaved(null, false, { name, spec_json: specJson }); link = { id: null, own: false, sig: null }; save(); update(); },
     rename(n) { rocketName = n; save(); update(); },
+    // The open design was renamed in the library: keep it marked as saved if it was.
+    // For the Wood tab (wood.js): read the rocket, try changes without keeping them, and make changes.
+    wood: {
+      parts: () => parts, view: () => view, byId, motor: () => motorEntry(), commit, select(id) { selected = id; },
+      trial(mutate) { const t = JSON.parse(JSON.stringify(parts)); mutate(t); return RB.analyze({ components: t, motor: motorEntry(), delay_s: delay, liftoff_mass_g: liftoff }); },
+      fields(c) { const v = view.components.find(x => x.id === c.id); return fieldsFor(c, v).map(f => fieldEl(f, c, v)); },
+      len, toUnits, unit: () => U(), fmt, TYPE,
+    },
+    renameLinked(n) { const clean = link.id && link.sig === saveSig(); rocketName = n; if (clean) link.sig = saveSig(); save(); update(); },
     unlink() { link = { id: null, own: false, sig: null }; save(); update(); },
   };
 

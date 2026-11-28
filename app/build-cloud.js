@@ -181,19 +181,30 @@ function renderLibrary() {
       try { const snap = await getDocFromServer(doc(db, "designs", d.id)); B().loadSaved(d.id, mine, snap.data()); closeLibrary(); }
       catch (err) { alert("Could not open it: " + err.message); }
     });
-    acts.append(open);
-    if (mine) {
-      const del = el("button", "btn danger", "Delete"); del.type = "button";
-      del.addEventListener("click", async () => {
-        if (!confirm(`Delete "${d.name}" for the whole team? This can't be undone.`)) return;
-        try { await deleteDoc(doc(db, "designs", d.id)); if (B().link().id === d.id) B().unlink(); refreshLibrary(); }
-        catch (err) { alert("Could not delete it: " + err.message); }
-      });
-      acts.append(del);
-    }
+    const ren = el("button", "btn", "Rename"); ren.type = "button";
+    ren.addEventListener("click", () => renameDesign(d));
+    const del = el("button", "btn danger", "Delete"); del.type = "button";
+    del.addEventListener("click", async () => {
+      if (!confirm(`Delete "${d.name}"${mine ? "" : " (saved by a teammate)"} for the whole team? This can't be undone.`)) return;
+      del.disabled = true;
+      try { await deleteDoc(doc(db, "designs", d.id)); if (B().link().id === d.id) B().unlink(); refreshLibrary(); }
+      catch (err) { del.disabled = false; alert(err.code === "permission-denied" ? "The database refused. Publish the latest firestore.rules (they let everyone delete designs)." : "Could not delete it: " + err.message); }
+    });
+    acts.append(open, ren, del);
     li.append(acts);
     return li;
   }));
+}
+async function renameDesign(d) {
+  const n = (prompt("New name for this design:", d.name || "") ?? "").trim().slice(0, 60);
+  if (!n || n === d.name) return;
+  try {
+    await updateDoc(doc(db, "designs", d.id), { name: n, updated_at: serverTimestamp() });
+    if (B().link().id === d.id) B().renameLinked(n);
+    refreshLibrary();
+  } catch (err) {
+    alert(err.code === "permission-denied" ? "The database refused. Publish the latest firestore.rules (they let everyone rename designs)." : "Could not rename it: " + err.message);
+  }
 }
 function openLibrary() { $("library").hidden = false; $("library-btn").setAttribute("aria-expanded", "true"); libNote("Loading…"); refreshLibrary(); $("library").scrollIntoView({ behavior: "smooth", block: "start" }); }
 function closeLibrary() { $("library").hidden = true; $("library-btn").setAttribute("aria-expanded", "false"); }
@@ -231,11 +242,19 @@ function autoStatus(state, label, note) {
 }
 function renderAuto(r) {
   $("auto-results").hidden = false;
-  $("auto-summary").textContent = `${r.designs.length} designs that reach ${B().alt(r.target_apogee_ft)} from ${r.flights} OpenRocket flights in ${fmt(r.seconds, 0)} s. Fin shapes and tube lengths were varied too. Best first: score plus what a wind forecast off by 2½ mph would cost, then weight margin.`;
+  const one = r.motor ? (r.motor_mode === "chosen" ? `All with the motor you picked, ${r.motor}. ` : `All with the best motor found, ${r.motor}. `) : "";
+  $("auto-summary").textContent = r.message ? r.message :
+    `${r.designs.length} designs that reach ${B().alt(r.target_apogee_ft)} from ${r.flights} OpenRocket flights in ${fmt(r.seconds, 0)} s. ${one}` +
+    `Fin shapes and tube lengths were varied. Best first: score plus what a wind forecast off by 2½ mph would cost, then weight margin.`;
+  const choice = r.motor_choice || [];
+  $("auto-choice-box").hidden = !choice.length;
+  $("auto-choice").replaceChildren(...choice.map(c => el("li", c.chosen ? "on" : "",
+    `${c.chosen ? "✓ " : ""}${c.motor}: expected score ${fmt(c.expected_score)} · ${B().alt(c.apogee_ft)} · ${fmt(c.mass_g, 0)} g · ` +
+    (c.wind_spread_ft != null ? `${fmt(c.wind_spread_ft, 0)} ft wind spread` : "wind not checked"))));
   $("auto-list").replaceChildren(...r.designs.map(d => {
     const m = d.metrics;
     const card = el("div", "cand" + (d.rank === 1 ? " rec" : ""));
-    const top = el("div", "top2", el("span", "nm", `${d.rank}. ${d.motor}`));
+    const top = el("div", "top2", el("span", "nm", m.fin_shape ? `${d.rank}. ${m.fin_shape} fins, ${m.tube_layout.toLowerCase()}` : `${d.rank}. ${d.motor}`));
     if (d.rank === 1) top.append(el("span", "badge-rec", "Best"));
     card.append(top);
     card.append(el("div", "nums", `${B().alt(m.apogee_ft)} · ${fmt(m.duration_s)} s · score ${fmt(m.score)} · ${fmt(m.mass_g, 0)} g · ${fmt(m.stability_cal, 2)} cal`));
@@ -243,16 +262,16 @@ function renderAuto(r) {
       `${m.tube_layout}: BT-80 ${B().len(m.bt80_mm)}, BT-70 ${B().len(m.bt70_mm)}`));
     card.append(el("div", "idea", `${fmt(m.ballast_g, 0)} g nose ballast · ${fmt(m.chute_in)} in parachute · ` + (m.fin_shape ? "" : `fins ${B().len(m.fin_span_mm)} tall · `) +
       (m.wind_spread_ft != null ? `apogee moves ${fmt(m.wind_spread_ft, 0)} ft between calm and 10 mph wind` : "wind not checked") +
-      ` · ${d.reloadable ? "reloadable motor (adult purchase)" : "single-use motor"}`));
+      ` · ${d.motor}, ${d.reloadable ? "reloadable (adult purchase)" : "single use"}`));
     const open = el("button", "btn primary", "Open in builder"); open.type = "button";
     open.addEventListener("click", () => {
       if (B().dirty() && !confirm("Open this design? The rocket on screen has unsaved changes (Undo can bring it back).")) return;
-      B().openSpec(`Auto: ${d.motor}`, d.spec_json);
+      B().openSpec(`Auto: ${d.motor}, ${(m.fin_shape || "").toLowerCase()} fins`.replace(/, $/, "").slice(0, 60), d.spec_json);
     });
     const keep = el("button", "btn", "Save to My designs"); keep.type = "button";
     keep.addEventListener("click", async () => {
       if (B().dirty() && !confirm("Save this design? It opens in the builder and replaces the rocket on screen (Undo can bring it back).")) return;
-      B().openSpec(`Auto: ${d.motor}`, d.spec_json);
+      B().openSpec(`Auto: ${d.motor}, ${(m.fin_shape || "").toLowerCase()} fins`.replace(/, $/, "").slice(0, 60), d.spec_json);
       await saveDesign(false);
     });
     card.append(el("div", "actions", open, keep));
@@ -273,13 +292,14 @@ async function startAuto() {
     const ref = await addDoc(collection(db, "auto_runs"), {
       schema_version: 1, uid: user.uid, created_at: serverTimestamp(), status: "pending", weather: w, target_apogee_ft: target,
       budget_s: Number($("auto-budget").value), payload: { egg_g: egg, protector_g: prot, altimeter_g: alt }, ...(id ? { conditions_id: id } : {}),
+      ...($("auto-motor").value ? { motor_key: $("auto-motor").value } : {}),
     });
     autoStatus("", "Queued", "Waiting for the simulation worker…");
     autoWatch = onSnapshot(ref, (snap) => {
       const job = snap.data(); if (!job) return;
       if (job.status === "running") autoStatus("running", "Designing", job.stage || "Working…");
       if (job.status === "failed") { autoStatus("failed", "Failed", job.error || "No reason given."); $("auto-start").disabled = false; }
-      if (job.status === "done") { autoStatus("done", "Done", ""); $("auto-start").disabled = false; renderAuto(job.result); }
+      if (job.status === "done") { autoStatus(job.result.designs.length ? "done" : "failed", job.result.designs.length ? "Done" : "No design", ""); $("auto-start").disabled = false; renderAuto(job.result); }
     }, (err) => { autoStatus("failed", "Error", err.message); $("auto-start").disabled = false; });
   } catch (err) {
     $("auto-start").disabled = false;
@@ -287,6 +307,26 @@ async function startAuto() {
   }
 }
 $("auto-start").addEventListener("click", startAuto);
+
+// Motor for the automatic designer: the same motors it would screen, narrowed by the filter box.
+function autoMotors() {
+  return B().motors().filter(m => m.simulatable && m.launch_mass_g && m.total_impulse_ns >= 30 && m.total_impulse_ns <= 80 && m.delays_s.length && [24, 29].includes(m.diameter_mm))
+    .sort((a, b) => a.designation.localeCompare(b.designation, undefined, { numeric: true }));
+}
+function fillAutoMotors() {
+  const sel = $("auto-motor"), was = sel.value, all = autoMotors();
+  const words = $("auto-motor-filter").value.toLowerCase().split(/[\s,]+/).filter(Boolean);
+  const text = (m) => `${m.designation} ${m.manufacturer} ${m.diameter_mm} mm ${m.diameter_mm}mm ${fmt(m.total_impulse_ns)} ns ${m.reloadable ? "reload reloadable" : "single"}`.toLowerCase();
+  const hits = all.filter(m => words.every(w => text(m).includes(w)));
+  const best = el("option", "", words.length ? "Best motor for all designs (of all motors)" : "Best motor for all designs"); best.value = "";
+  sel.replaceChildren(best, ...hits.map(m => { const o = el("option", "", `${m.designation} · ${m.manufacturer} · ${fmt(m.total_impulse_ns)} N·s · ${m.diameter_mm} mm${m.reloadable ? " · reload" : ""}`); o.value = m.key; return o; }));
+  // pick a motor for the user only when the filter leaves exactly one; a pick hidden by the filter goes back to Best
+  sel.value = hits.length === 1 && words.length ? hits[0].key : hits.some(m => m.key === was) ? was : "";
+  $("auto-motor-hint").textContent = (words.length ? `${hits.length} of ${all.length} motors match. ` : `${all.length} approved 24 and 29 mm motors. `) +
+    (sel.value ? "Every design will use this motor." : "The search tries them all and keeps the best one for every design.");
+}
+$("auto-motor-filter").addEventListener("input", fillAutoMotors);
+$("auto-motor").addEventListener("change", fillAutoMotors);
 
 function ready() {
   onAuthStateChanged(auth, async (u) => {
@@ -296,6 +336,7 @@ function ready() {
     B().setCloudReady(true);
     $("chat-send").disabled = false;
     $("save").disabled = false; $("save-copy").disabled = false; $("auto-start").disabled = false;
+    fillAutoMotors();
   });
   signInAnonymously(auth).catch((err) => setStatus("failed", "Offline", "Could not sign in: " + (err.code || err.message)));
 }
