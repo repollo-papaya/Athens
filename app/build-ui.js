@@ -1031,10 +1031,10 @@
   function openTab(which) {
     for (const t of TABS) { $("tab-" + t).setAttribute("aria-selected", String(t === which)); $("pane-" + t).hidden = t !== which; }
     if (which === "build") draw();
-    if (which === "wood") dispatchEvent(new CustomEvent("builder-updated"));
+    if (which === "wood" || which === "print") dispatchEvent(new CustomEvent("builder-updated"));
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
-  const TABS = ["build", "fly", "auto", "wood"];
+  const TABS = ["build", "fly", "auto", "wood", "print"];
   for (const t of TABS) $("tab-" + t).addEventListener("click", () => openTab(t));
   document.querySelectorAll("[data-zoom]").forEach(b => b.addEventListener("click", () => {
     zoom = Number(b.dataset.zoom); document.querySelectorAll("[data-zoom]").forEach(x => x.setAttribute("aria-pressed", String(x === b))); draw(); }));

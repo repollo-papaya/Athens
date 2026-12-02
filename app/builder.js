@@ -313,6 +313,7 @@
   const MATERIALS = {
     "Paper (spiral tube)": 0.9, "Cardboard": 0.68, "Balsa": 0.13, "Basswood": 0.5, "Birch plywood": 0.63,
     "Plastic (polystyrene)": 1.05, "Foam": 0.13, "Fiberglass": 1.85, "Delrin": 1.42, "Aluminum": 2.7,
+    "PLA": 1.24, "PETG": 1.27, "ABS": 1.05, "Cast urethane resin": 1.2,
   };
   const CLOTH = { "Ripstop nylon": 67, "Plastic film (0.5 mil)": 12 };
   const DEFAULT_MATERIAL = {

@@ -11,7 +11,7 @@
   /* Rocket builder: a white canvas with OpenRocket's "Add new component" buttons, one part editor,
      and tabs (Build, Fly, Auto, Wood) so only one job is on screen at a time. */
   :root {
-    --wood: #ecd3a4; --bg: #f3f5f7; --surface: #ffffff; --canvas: #ffffff; --fg: #16202a; --muted: #5a6875; --line: #dbe1e7; --field: #f8fafb;
+    --wood: #ecd3a4; --print: #b9d7f0; --bg: #f3f5f7; --surface: #ffffff; --canvas: #ffffff; --fg: #16202a; --muted: #5a6875; --line: #dbe1e7; --field: #f8fafb;
     --accent: #c2410c; --accent-fg: #ffffff;
     --ok-bg: #e7f5ec; --ok-line: #b6e0c4; --ok-fg: #1d6b3a;
     --warn-bg: #fdf3e2; --warn-line: #f0d3a0; --warn-fg: #8a5a0b;
@@ -25,7 +25,7 @@
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --wood: #6e5430; --bg: #0f151b; --surface: #17202a; --canvas: #121a22; --fg: #e6edf3; --muted: #94a3b1; --line: #2a3642; --field: #121a22;
+      --wood: #6e5430; --print: #2f5677; --bg: #0f151b; --surface: #17202a; --canvas: #121a22; --fg: #e6edf3; --muted: #94a3b1; --line: #2a3642; --field: #121a22;
       --accent: #fb7a3c; --accent-fg: #1a0d05;
       --ok-bg: #12291c; --ok-line: #24573a; --ok-fg: #8fd9a8; --warn-bg: #2c2110; --warn-line: #5c4216; --warn-fg: #f2c879;
       --bad: #ff7a7a; --bad-bg: #2e1515;
@@ -35,7 +35,7 @@
     }
   }
   :root[data-theme="dark"] {
-    --wood: #6e5430; --bg: #0f151b; --surface: #17202a; --canvas: #121a22; --fg: #e6edf3; --muted: #94a3b1; --line: #2a3642; --field: #121a22;
+    --wood: #6e5430; --print: #2f5677; --bg: #0f151b; --surface: #17202a; --canvas: #121a22; --fg: #e6edf3; --muted: #94a3b1; --line: #2a3642; --field: #121a22;
     --accent: #fb7a3c; --accent-fg: #1a0d05;
     --ok-bg: #12291c; --ok-line: #24573a; --ok-fg: #8fd9a8; --warn-bg: #2c2110; --warn-line: #5c4216; --warn-fg: #f2c879;
     --bad: #ff7a7a; --bad-bg: #2e1515;
@@ -331,6 +331,7 @@
     <button role="tab" id="tab-fly" aria-selected="false" aria-controls="pane-fly">Fly</button>
     <button role="tab" id="tab-auto" aria-selected="false" aria-controls="pane-auto">Auto</button>
     <button role="tab" id="tab-wood" aria-selected="false" aria-controls="pane-wood">Wood</button>
+    <button role="tab" id="tab-print" aria-selected="false" aria-controls="pane-print">3D print</button>
   </div>
 
   <!-- BUILD -->
@@ -475,6 +476,20 @@
     <div id="wood-list" class="wood-list"></div>
   </section>
 
+  <!-- 3D PRINT -->
+  <section class="pane" id="pane-print" role="tabpanel" aria-labelledby="tab-print" hidden>
+    <div class="card panel-pad">
+      <h2>3D-printed parts</h2>
+      <p class="note">Parts of this rocket worth printing, and why: a nose cone with a screw-in ballast bay, transitions, and fin alignment guides. Each one is checked on the rocket on the Build tab; Use puts it on the rocket straight away (Undo brings yours back). Download STL files for the slicer: millimetres, each standing the way it prints, sized for a 250 mm bed (Bambu, Prusa, Ender).</p>
+      <div class="form">
+        <label class="fld">Filament<span class="box"><select id="print-material"><option value="PLA">PLA (1.24 g/cm³)</option><option value="PETG">PETG (1.27 g/cm³)</option><option value="ABS">ABS / ASA (1.05 g/cm³)</option></select></span>
+          <span class="hint">Weights are worked out from the model's volume printed solid (thin walls print solid).</span></label>
+      </div>
+      <div class="actions"><button type="button" class="btn primary" id="print-all">Download all parts (ZIP of STLs)</button></div>
+      <p class="note" id="print-saved" role="status" aria-live="polite"></p>
+    </div>
+    <div id="print-list" class="wood-list"></div>
+  </section>
 </main>
 
 <div class="dock" role="region" aria-label="Design status">
@@ -492,6 +507,8 @@
 <script src="builder.js"></script>
 <script src="build-ui.js"></script>
 <script src="wood.js"></script>
+<script src="print3d-geom.js"></script>
+<script src="print3d.js"></script>
 <script type="module" src="build-cloud.js"></script>
 </body>
 </html>
