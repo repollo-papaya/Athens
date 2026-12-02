@@ -111,6 +111,12 @@
   // ---------------- parts catalogue ----------------
   const fromTeam = (id, extra) => { const c = team && team.find(x => x.id === String(id)); return c ? { ...JSON.parse(JSON.stringify(c)), ...extra } : null; };
   const innerR = (p) => RB.innerRadiusOf(p);
+  // Apogee 13529 conformal standoff rail guide: glued on a BT-70 tube it reaches a 1010 rail like a button on BT-80
+  // (4.9 mm standoff). 3.4 g each (the page doesn't say whether that is one guide or the pack of two, so the heavier case).
+  const STANDOFF_MM = 4.86;
+  const STANDOFF_GUIDE = { type: "RailButton", name: "Standoff rail guide (Apogee 13529)", outer_diameter_mm: 9.7, inner_diameter_mm: 8.0,
+    height_mm: 9.7 + STANDOFF_MM, base_height_mm: 2 + STANDOFF_MM, flange_height_mm: 2, screw_height_mm: 0, standoff_mm: STANDOFF_MM, length_mm: 0,
+    mass_g: 3.4, weighed: true, material: "Cast urethane resin", finish_key: "NORMAL" };
   const CATALOG = {
     nose: { label: "Nose Cone", icon: "nose", where: "stage", make: () => ({ type: "NoseCone", name: "Nose cone", shape: "OGIVE", shape_param: 1, length_mm: 130,
       fore_radius_mm: 0, aft_radius_mm: 33.02, aft_shoulder_length_mm: 30, aft_shoulder_radius_mm: 32.4, thickness_mm: 2, filled: false,
@@ -165,6 +171,7 @@
     my_fins: { label: "1/16 balsa fins", icon: "fins", where: "outside", mine: true, make: () => ({ type: "TrapezoidFinSet", name: "Balsa fins", fin_count: 3, root_chord_mm: 90, tip_chord_mm: 40,
       span_mm: 50, sweep_mm: 40, thickness_mm: 1.6, cross_section_key: "ROUNDED", axial_method: "BOTTOM", axial_offset_mm: -5, material: "Balsa", finish_key: "NORMAL" }) },
     my_rail: { label: "1010 rail button", icon: "rail", where: "outside", mine: true, make: () => fromTeam(7, { name: "1010 rail button", axial_method: "MIDDLE", axial_offset_mm: 0 }) },
+    my_rail_guide: { label: "Standoff rail guide (BT-70)", icon: "rail", where: "outside", mine: true, make: () => ({ ...STANDOFF_GUIDE, angle_deg: 180, axial_method: "BOTTOM", axial_offset_mm: -45 }) },
     my_egg: { label: "Large egg", icon: "egg", where: "inside", mine: true, make: () => ({ type: "MassComponent", name: "Large egg", mass_g: 59, length_mm: 57, radius_mm: 22,
       weighed: true, axial_method: "TOP", axial_offset_mm: 0 }) },
     my_protector: { label: "Egg protector", icon: "protector", where: "inside", mine: true, make: () => ({ type: "MassComponent", name: "Egg protector (ARC foam)", mass_g: 15, length_mm: 76,
@@ -177,7 +184,7 @@
     my_chute21: { label: "21 in plastic chute", icon: "chute", where: "inside", mine: true, make: () => fromTeam(13, { name: "Parachute, 21 in plastic", axial_method: "TOP", axial_offset_mm: 0 }) },
   };
   const PALETTE = [
-    ["Your parts", ["my_nose", "my_bt80", "my_trans", "my_trans_up", "my_bt70", "my_mount", "my_fins", "my_rail", "my_egg", "my_protector", "my_alt", "my_avbay", "my_chute18", "my_chute21", "my_ballast", "my_bt5"]],
+    ["Your parts", ["my_nose", "my_bt80", "my_trans", "my_trans_up", "my_bt70", "my_mount", "my_fins", "my_rail", "my_rail_guide", "my_egg", "my_protector", "my_alt", "my_avbay", "my_chute18", "my_chute21", "my_ballast", "my_bt5"]],
     ["Body and fins", ["nose", "bodytube", "transition", "trapezoid", "elliptical", "railbutton", "launchlug"]],
     ["Inner", ["innertube", "coupler", "ring", "bulkhead", "engineblock"]],
     ["Mass", ["parachute", "shockcord", "mass"]],
@@ -786,6 +793,23 @@
         for (const off of [-8, -85]) { const r = CATALOG.ring.make({}); r.id = newId(); r.parent = mount.parent; r.axial_offset_mm = off; r.weighed = false; parts.splice(endOfBlock(mount.parent), 0, r); }
       }));
     if (tubes.length && !fins) add("must", "Add fins", "Without fins it won't fly straight.", "Add fins", () => { selected = tubes[tubes.length - 1].id; addPart("my_fins"); });
+    // fin tabs: every fin set needs one, fitted automatically (RB.tabSpot) when the fins sit over the motor mount
+    for (const f of comps.filter(isFins)) if (!(f.tab_height_mm > 0)) add("must", `${f.name} have no room for a tab`,
+      "Every fin needs a through-the-wall tab glued to the motor mount, between the centering rings. Put the fins on the tube with the motor mount and line their root up over the mount; the tab sizes itself.");
+    // rail buttons must touch the rail: the rocket rests on its widest tube
+    const maxR = Math.max(0, ...tubes.map(t => t.outer_radius_mm)), wide = tubes.find(t => t.outer_radius_mm === maxR);
+    for (const r of comps.filter(c => c.type === "RailButton")) {
+      const tube = comps.find(c => c.id === r.parent);
+      if (!tube || !wide) continue;
+      const reach = (tube.outer_radius_mm || 0) + (r.standoff_mm || 0), gap = maxR - reach;
+      if (gap > 0.5) {
+        const guide = Math.abs(gap - STANDOFF_MM) < 1;
+        add("must", `${r.name} on the ${tube.name} won't touch the rail`, `The rocket rests on the ${wide.name} (${len(2 * maxR)} across), so a button on the ${tube.name} sits ${len(gap)} off the rail. ` +
+          (guide ? `Swap it for the standoff rail guide (Apogee 13529, ${STANDOFF_GUIDE.mass_g} g), which reaches the rail from a BT-70, or move it to the ${wide.name}.` : `Move it to the ${wide.name}.`),
+          guide ? "Use standoff guide" : null, guide ? () => commit(() => { Object.assign(byId(r.id), { ...STANDOFF_GUIDE, name: STANDOFF_GUIDE.name }); }, r.id) : null);
+      } else if (gap < -0.5) add("should", `${r.name} sticks ${len(-gap)} past the rail line`, `On the ${tube.name} it would hold the rocket off the rail at a tilt. Use a plain rail button there.`,
+        "Use plain button", () => commit(() => { const p = byId(r.id); delete p.standoff_mm; Object.assign(p, { name: "1010 rail button", height_mm: 9.7, base_height_mm: 2, mass_g: 2, material: "Delrin" }); }, r.id));
+    }
     if (tubes.length && !comps.some(c => c.type === "Parachute")) add("must", "Add a parachute", "ARC requires recovery by parachute.", "Add 18 in chute", () => addPart("my_chute18"));
 
     // ARC rules with fixes

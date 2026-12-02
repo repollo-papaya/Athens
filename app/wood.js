@@ -61,23 +61,10 @@
     const rings = inside.filter(x => x.type === "CenteringRing" || x.type === "EngineBlock");
     return { me, tube, mount, rings };
   }
-  // Longest stretch of the root with no centering ring behind it: where a through-the-wall tab can go.
+  // Where the through-the-wall tab goes (the builder fits it automatically; see RB.tabSpot).
   function tabSpot(c) {
-    const { me, tube, mount, rings } = finContext(c);
-    if (!me || !tube || !mount) return null;
-    const height = r1((tube.outer_radius_mm - tube.thickness_mm) - mount.outer_radius_mm);
-    if (height < 1) return null;
-    const x0 = me.x_mm, x1 = me.x_mm + c.root_chord_mm;
-    const lo = Math.max(x0, mount.x_mm), hi = Math.min(x1, mount.x_mm + mount.length_mm);
-    if (hi - lo < 10) return null;
-    const blocks = rings.map(r => [r.x_mm - 0.5, r.x_mm + r.length_mm + 0.5]).filter(([a, b]) => b > lo && a < hi).sort((a, b) => a[0] - b[0]);
-    let best = null, at = lo;
-    for (const [a, b] of [...blocks, [hi, hi]]) {
-      if (a - at > (best ? best[1] - best[0] : 0)) best = [at, a];
-      at = Math.max(at, b);
-    }
-    if (!best || best[1] - best[0] < 10) return null;
-    return { height, offset: r1(best[0] - x0), length: r1(best[1] - best[0]) };
+    const comps = W().view().components, me = comps.find(x => x.id === c.id);
+    return me ? RB.tabSpot(comps, me) : null;
   }
 
   // ---------------------------------------------------------------- fin options
@@ -374,8 +361,8 @@
       if (best.overhang > 2) reasons.push(`Its tips reach ${L(best.overhang)} behind the root, where they hit the ground first.`);
       else reasons.push("No part of the tip hangs behind the root, so the body tube takes the landing.");
       if (thick < 2) reasons.push(c.span_mm > 2 * IN || c.span_mm / c.root_chord_mm > 0.8
-        ? `On ${stockName(thick)} balsa these fins are tall for their root (${fmt(c.span_mm / c.root_chord_mm, 2)}): they can flex in flight and snap on landing. Glue printer paper on both faces with thin CA or wood glue (about twice as stiff, about 2 g more), use a through-the-wall tab, or pick a shorter shape.`
-        : `${stockName(thick)} balsa is light; with this short a fin it's stiff enough, and a through-the-wall tab or a paper skin makes it tougher.`);
+        ? `On ${stockName(thick)} balsa these fins are tall for their root (${fmt(c.span_mm / c.root_chord_mm, 2)}): they can flex in flight and snap on landing. Glue printer paper on both faces with thin CA or wood glue (about twice as stiff, about 2 g more), or pick a shorter shape. The through-the-wall tab already holds the root.`
+        : `${stockName(thick)} balsa is light; with this short a fin it's stiff enough, the tab holds the root, and a paper skin makes it tougher.`);
       why.append(h("p", "", reasons.join(" ")));
     }
     out.append(why);
@@ -392,10 +379,8 @@
     }
     // strength options
     const spot = tabSpot(c);
-    if (spot && !(c.tab_height_mm > 0)) list.append(opt("Through-the-wall tab", `Adds a ${L(spot.length)} × ${L(spot.height)} tab that goes through a slot in the tube and glues to the motor mount, between the centering rings. The strongest way to fix thin fins; about ${fmt(spot.length * spot.height * thick * c.fin_count * (RB.MATERIALS[mat] || 0.13) / 1000, 1)} g more. Cut one ${L(spot.length)} slot per fin through the tube wall before gluing in the mount.`,
-      button("Add tabs", "btn", () => commit(() => { Object.assign(W().byId(c.id), { tab_height_mm: spot.height, tab_length_mm: spot.length, tab_offset_method: "TOP", tab_offset_mm: spot.offset }); }, c.id))));
-    if (c.tab_height_mm > 0) list.append(opt("Through-the-wall tab is on", `${L(c.tab_length_mm)} × ${L(c.tab_height_mm)}. Cut a ${L(c.tab_length_mm)} slot per fin in the tube, ${fmt(360 / c.fin_count, 0)}° apart.`,
-      button("Remove tabs", "btn plain", () => commit(() => { const p = W().byId(c.id); delete p.tab_height_mm; delete p.tab_length_mm; delete p.tab_offset_mm; delete p.tab_offset_method; }, c.id))));
+    if (spot) list.append(opt("Through-the-wall tabs (automatic)", `Each fin has a ${L(spot.length)} × ${L(spot.height)} tab that goes through a slot in the tube and glues to the motor mount, between the centering rings. The builder resizes it whenever the fins, tube, mount or rings change. Cut a ${L(spot.length)} slot per fin in the tube, ${fmt(360 / c.fin_count, 0)}° apart, before gluing in the mount.`));
+    else list.append(opt("No room for a tab", "Fins need a through-the-wall tab to the motor mount. Put these fins on the tube with the motor mount, over the mount, with their root reaching past the aft centering ring.", null));
     if (thick < 2) list.append(opt("Thicker stock: 3/32 in balsa", "About 50% heavier fins but much harder to break. Same outline.",
       button("Use 3/32 in", "btn plain", () => commit(() => { const p = W().byId(c.id); p.thickness_mm = 2.38; p.weighed = false; }, c.id))));
     out.append(h("h3", "", "Options"), h("p", "note", `Each shape is sized for the same ${fmt(target, 2)} cal with the rest of the rocket as it is. Tap Use and the rocket changes straight away (Undo on the Build tab brings it back).`), list);

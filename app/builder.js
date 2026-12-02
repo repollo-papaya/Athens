@@ -441,6 +441,48 @@
   }
 
   // design: { components, motor: menu entry or null, delay_s, liftoff_mass_g }
+  // ----- fin tabs -----
+  // Root chord of any fin set (freeform fins: the longest stretch of outline on the body).
+  function rootOf(c) {
+    if (c.root_chord_mm > 0) return c.root_chord_mm;
+    const on = (c.points_mm || []).filter(p => Math.abs(p[1]) < 0.01).map(p => p[0]);
+    return on.length ? Math.max(...on) - Math.min(...on) : c.length_mm || 0;
+  }
+  // Where a through-the-wall tab fits: height from the tube wall to the motor mount, length the longest
+  // stretch of root over the mount with no centering ring in the way (normally between the two rings).
+  // Needs laid-out parts (x_mm). Returns null when the fins are not over a motor mount in their tube.
+  function tabSpot(comps, c) {
+    const tube = comps.find(x => String(x.id) === String(c.parent));
+    if (!tube || tube.type !== "BodyTube") return null;
+    const inside = comps.filter(x => String(x.parent) === String(c.parent));
+    const mount = inside.find(x => x.type === "InnerTube" && x.motor_mount) || inside.find(x => x.type === "InnerTube");
+    if (!mount) return null;
+    const height = Math.round(((tube.outer_radius_mm - tube.thickness_mm) - mount.outer_radius_mm) * 10) / 10;
+    if (height < 1) return null;
+    const x0 = c.x_mm, x1 = c.x_mm + rootOf(c);
+    const lo = Math.max(x0, mount.x_mm), hi = Math.min(x1, mount.x_mm + mount.length_mm);
+    if (hi - lo < 10) return null;
+    const blocks = inside.filter(x => x.type === "CenteringRing" || x.type === "EngineBlock")
+      .map(r => [r.x_mm - 0.5, r.x_mm + r.length_mm + 0.5]).filter(([a, b]) => b > lo && a < hi).sort((a, b) => a[0] - b[0]);
+    let best = null, at = lo;
+    for (const [a, b] of [...blocks, [hi, hi]]) {
+      if (a - at > (best ? best[1] - best[0] : 0)) best = [at, a];
+      at = Math.max(at, b);
+    }
+    if (!best || best[1] - best[0] < 10) return null;
+    const r1 = (v) => Math.round(v * 10) / 10;
+    return { height, offset: r1(best[0] - x0), length: r1(best[1] - best[0]) };
+  }
+  // Fit (or refit) a fin set's tab; tabs are part of every fin. Returns the spot, or null if none fits.
+  function fitTab(comps, c) {
+    const s = tabSpot(comps, c);
+    const had = [c.tab_height_mm, c.tab_length_mm, c.tab_offset_mm, c.tab_offset_method].join();
+    if (s) Object.assign(c, { tab_height_mm: s.height, tab_length_mm: s.length, tab_offset_method: "TOP", tab_offset_mm: s.offset });
+    else { delete c.tab_height_mm; delete c.tab_length_mm; delete c.tab_offset_mm; delete c.tab_offset_method; }
+    if (had !== [c.tab_height_mm, c.tab_length_mm, c.tab_offset_mm, c.tab_offset_method].join() && !c.weighed) c.mass_g = estimateMass(c);
+    return s;
+  }
+
   function analyze(design) {
     const comps = design.components;
     autoSize(comps);
@@ -462,6 +504,8 @@
       c.offset_in_parent_mm = parent ? c.x_mm - parent.x_mm : undefined;
       c.cg_x_mm = c.x_mm + geometry(c).cg;
     }
+    // every fin set gets a through-the-wall tab sized to its tube, mount and centering rings
+    for (const c of comps) if (isFins(c)) fitTab(comps, c);
     // motor in the mount, flush with its aft end plus any overhang
     const motors = [];
     const mount = comps.find(c => c.type === "InnerTube" && c.motor_mount);
@@ -538,7 +582,7 @@
   const canFlip = (c) => ["NoseCone", "Transition", "TrapezoidFinSet", "FreeformFinSet"].includes(c.type);
 
   const api = { flip, canFlip, preview, analyze, importDesign, estimateMass, geometry, innerRadiusOf, MATERIALS, CLOTH, DEFAULT_MATERIAL,
-                profileRadius, finGeometry, finShape, finAero, bodyAero, trapezoid, finPoints, NOSE_BALLAST_FRACTION };
+                profileRadius, finGeometry, finShape, finAero, bodyAero, trapezoid, finPoints, tabSpot, rootOf, NOSE_BALLAST_FRACTION };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.RocketBuilder = api;
 })(typeof window !== "undefined" ? window : globalThis);

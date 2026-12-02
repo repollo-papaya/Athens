@@ -184,7 +184,14 @@ function renderAuto(r) {
   const one = r.motor ? (r.motor_mode === "chosen" ? `All with the motor you picked, ${r.motor}. ` : `All with the best motor found, ${r.motor}. `) : "";
   $("auto-summary").textContent = r.message ? r.message :
     `${r.designs.length} designs that reach ${B().alt(r.target_apogee_ft)} from ${r.flights} OpenRocket flights in ${fmt(r.seconds, 0)} s. ${one}` +
-    `Fin shapes and tube lengths were varied. Best first: score plus what a wind forecast off by 2½ mph would cost, then weight margin.`;
+    `Fin shapes, tube lengths and which tube is bigger (BT-80 on top, or on the bottom with a BT-70 waist) were varied. Every fin has a through-the-wall tab; every rail button reaches the rail. Best first: score plus what a wind forecast off by 2½ mph would cost, then weight margin.`;
+  const orders = r.tube_orders || [];
+  $("auto-orders-box").hidden = !orders.length;
+  $("auto-orders").replaceChildren(...orders.map(o => el("li", o.best ? "on" : "",
+    el("strong", "", `${o.best ? "✓ " : ""}${o.label}`), el("br"),
+    o.failed ? `Didn't work with this motor: ${o.failed}.` :
+      `Best: score ${fmt(o.score)} (expected ${fmt(o.expected_score)}) · ${B().alt(o.apogee_ft)} · ${fmt(o.mass_g, 0)} g · ${fmt(o.stability_cal, 2)} cal · ` +
+      (o.wind_spread_ft != null ? `${fmt(o.wind_spread_ft, 0)} ft wind spread` : "wind not checked"))));
   const choice = r.motor_choice || [];
   $("auto-choice-box").hidden = !choice.length;
   $("auto-choice").replaceChildren(...choice.map(c => el("li", c.chosen ? "on" : "",
@@ -197,8 +204,11 @@ function renderAuto(r) {
     if (d.rank === 1) top.append(el("span", "badge-rec", "Best"));
     card.append(top);
     card.append(el("div", "nums", `${B().alt(m.apogee_ft)} · ${fmt(m.duration_s)} s · score ${fmt(m.score)} · ${fmt(m.mass_g, 0)} g · ${fmt(m.stability_cal, 2)} cal`));
-    if (m.fin_shape) card.append(el("div", "idea", `${m.fin_count || 3} ${m.fin_shape.toLowerCase()} fins, ${B().len(m.fin_span_mm)} tall · ` +
-      `${m.tube_layout}: BT-80 ${B().len(m.bt80_mm)}, BT-70 ${B().len(m.bt70_mm)}`));
+    if (m.fin_shape) card.append(el("div", "idea", `${m.fin_count || 3} ${m.fin_shape.toLowerCase()} fins, ${B().len(m.fin_span_mm)} tall` +
+      (m.fin_tab ? `, ${B().len(m.fin_tab.length_mm)} × ${B().len(m.fin_tab.height_mm)} tabs` : "") + " · " +
+      (m.tube_order === "coke" ? `BT-80 payload ${B().len(m.bt80_mm)}, BT-70 waist ${B().len(m.waist_mm)}, BT-80 booster ${B().len(m.booster_mm)}`
+        : `BT-80 ${B().len(m.bt80_mm)} over BT-70 ${B().len(m.booster_mm ?? m.bt70_mm)}`)));
+    if (m.rails) card.append(el("div", "idea", `Rail: ${m.rails}`));
     card.append(el("div", "idea", `${fmt(m.ballast_g, 0)} g nose ballast · ${fmt(m.chute_in)} in parachute · ` + (m.fin_shape ? "" : `fins ${B().len(m.fin_span_mm)} tall · `) +
       (m.wind_spread_ft != null ? `apogee moves ${fmt(m.wind_spread_ft, 0)} ft between calm and 10 mph wind` : "wind not checked") +
       ` · ${d.motor}, ${d.reloadable ? "reloadable (adult purchase)" : "single use"}`));
