@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
   /* Rocket builder: a white canvas with OpenRocket's "Add new component" buttons, one part editor,
-     and three tabs (Build, Fly, Ask AI) so only one job is on screen at a time. */
+     and tabs (Build, Fly, Auto, Wood) so only one job is on screen at a time. */
   :root {
     --wood: #ecd3a4; --bg: #f3f5f7; --surface: #ffffff; --canvas: #ffffff; --fg: #16202a; --muted: #5a6875; --line: #dbe1e7; --field: #f8fafb;
     --accent: #c2410c; --accent-fg: #ffffff;
@@ -261,15 +261,6 @@
   .sugg { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
   .sugg .tip { border: 1px solid var(--line); border-radius: 6px; padding: 0.55rem 0.7rem; }
 
-  /* Ask AI tab */
-  .chat-log { display: grid; gap: 0.75rem; }
-  .chat-log:empty { display: none; }
-  .bubble { border-radius: 10px; padding: 0.65rem 0.8rem; font-size: 0.9375rem; max-width: 100%; }
-  .bubble.me { justify-self: end; background: var(--fg); color: var(--bg); max-width: 85%; }
-  .bubble.ai { background: var(--field); border: 1px solid var(--line); display: grid; gap: 0.6rem; }
-  .bubble.ai .stage { display: flex; align-items: center; gap: 0.5rem; color: var(--muted); font-size: 0.875rem; }
-  .bubble.ai h3 { margin: 0; font: 700 1rem/1.3 var(--font-display); }
-  .bubble.ai ul { margin: 0; padding-left: 1.1rem; }
   .cands { display: grid; gap: 0.5rem; }
   .cand { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 0.6rem 0.7rem; display: grid; gap: 0.35rem; }
   .cand.rec { border-color: var(--ok-line); box-shadow: inset 4px 0 0 var(--ok-line); }
@@ -279,12 +270,6 @@
   .cand .nums { font: 400 0.8125rem/1.45 var(--font-mono); }
   .cand .fail { color: var(--bad); font-size: 0.8125rem; }
   .badge-rec { font: 500 0.625rem/1 var(--font-mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ok-fg); background: var(--ok-bg); border: 1px solid var(--ok-line); border-radius: 999px; padding: 0.2rem 0.45rem; }
-  .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-  .chips button { border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 999px; padding: 0.45rem 0.75rem; font: 400 0.8125rem var(--font-body); cursor: pointer; min-height: 2.25rem; text-align: left; }
-  .chat-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; align-items: end; }
-  .chat-form textarea { width: 100%; min-height: 3rem; resize: vertical; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: var(--fg); font: 400 1rem/1.4 var(--font-body); padding: 0.6rem 0.7rem; }
-  .chat-form button { min-height: 3rem; padding: 0 1.1rem; border-radius: 8px; border: 0; background: var(--accent); color: var(--accent-fg); font: 500 0.9375rem var(--font-body); cursor: pointer; }
-  .chat-form button:disabled { opacity: 0.55; cursor: not-allowed; }
   .spinner { width: 0.9rem; height: 0.9rem; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
@@ -346,7 +331,6 @@
     <button role="tab" id="tab-fly" aria-selected="false" aria-controls="pane-fly">Fly</button>
     <button role="tab" id="tab-auto" aria-selected="false" aria-controls="pane-auto">Auto</button>
     <button role="tab" id="tab-wood" aria-selected="false" aria-controls="pane-wood">Wood</button>
-    <button role="tab" id="tab-ai" aria-selected="false" aria-controls="pane-ai">Ask AI</button>
   </div>
 
   <!-- BUILD -->
@@ -490,28 +474,6 @@
     <div id="wood-list" class="wood-list"></div>
   </section>
 
-  <!-- ASK AI -->
-  <section class="pane" id="pane-ai" role="tabpanel" aria-labelledby="tab-ai" hidden>
-    <div class="card panel-pad">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem">
-        <h2>Ask AI to design it</h2>
-        <button type="button" id="chat-new" class="btn plain" hidden>New conversation</button>
-      </div>
-      <p class="note">Say what you want. It designs several versions of the team rocket with approved motors and your parts, simulates each one with your flight calibration, and recommends one. <strong>Open in builder</strong> loads a design so you can keep changing it.</p>
-      <div id="chat-log" class="chat-log" aria-live="polite"></div>
-      <div class="chips" id="chat-examples">
-        <button type="button">Hit 800 ft and land in 37–40 s with the parts we have</button>
-        <button type="button">Lightest design that is still stable</button>
-        <button type="button">Best single-use motor, no reloads</button>
-        <button type="button">What works best for Finals at 825 ft?</button>
-      </div>
-      <form id="chat-form" class="chat-form" novalidate>
-        <label for="chat-input" class="sr-only">Message</label>
-        <textarea id="chat-input" rows="2" maxlength="1000" placeholder="e.g. Hit 800 ft, land in the window, and keep 20 g of margin under 650 g"></textarea>
-        <button type="submit" id="chat-send" disabled>Send</button>
-      </form>
-    </div>
-  </section>
 </main>
 
 <div class="dock" role="region" aria-label="Design status">

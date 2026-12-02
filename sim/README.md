@@ -148,7 +148,9 @@ part lists, which open in the builder or save to the team's designs.
 
     python sim/autodesign.py --budget-s 180          # first run: 42 motors, 92 flights, 99 s, 5 designs within 3 ft of 800 ft
 
-## Design chat
+## Design chat (tab removed from the app for now)
+
+The Ask AI tab was taken out of the design page; the worker code and Firestore rules stay so it can come back later.
 
 The design page has a chat box. A message ("hit 800 ft and land in the window with
 the parts we have") goes to Firestore (`design_chats`); the worker runs `designer.py`:

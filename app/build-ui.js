@@ -1010,7 +1010,7 @@
     if (which === "wood") dispatchEvent(new CustomEvent("builder-updated"));
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
-  const TABS = ["build", "fly", "auto", "wood", "ai"];
+  const TABS = ["build", "fly", "auto", "wood"];
   for (const t of TABS) $("tab-" + t).addEventListener("click", () => openTab(t));
   document.querySelectorAll("[data-zoom]").forEach(b => b.addEventListener("click", () => {
     zoom = Number(b.dataset.zoom); document.querySelectorAll("[data-zoom]").forEach(x => x.setAttribute("aria-pressed", String(x === b))); draw(); }));
@@ -1041,7 +1041,7 @@
     specJson, rocketName: () => rocketName, canSimulate: () => canSimulate(),
     setCloudReady(v) { cloudReady = v; update(); },
     applySimulation(sig, design) { sim = { sig, summary: design.summary, flight: design.flight }; update(); },
-    // A design-chat candidate: the exported design the worker simulated, with the motor it used.
+    // A design from the worker: the exported design the worker simulated, with the motor it used.
     openDesign(design, { name, motor, delay_s } = {}) {
       commit(() => {
         parts = RB.importDesign(design);

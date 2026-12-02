@@ -1,4 +1,4 @@
-// Firestore side of the builder: sign in, launch conditions, simulation requests and the design chat.
+// Firestore side of the builder: sign in, launch conditions, simulation requests, automatic designs and saved designs.
 import { firebaseConfig } from "../firebase-config.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -81,69 +81,8 @@ $("run").addEventListener("click", simulate);
 $("d-sim").addEventListener("click", () => { B().openTab("fly"); simulate(); });
 addEventListener("builder-simulate", () => { B().openTab("fly"); simulate(); });
 
-// ----- Design chat -----
-let lastChatId = null, chatWatch = null;
+// ----- Small DOM helper -----
 function el(tag, cls, ...kids) { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids) e.append(k instanceof Node ? k : document.createTextNode(k == null ? "" : String(k))); return e; }
-
-function candidateCard(c) {
-  const card = el("div", "cand" + (c.recommended ? " rec" : ""));
-  const top = el("div", "top2", el("span", "nm", c.name));
-  if (c.recommended) top.append(el("span", "badge-rec", "Recommended"));
-  card.append(top);
-  if (c.idea) card.append(el("div", "idea", c.idea));
-  if (c.error) { card.append(el("div", "fail", "Could not be built: " + c.error)); return card; }
-  const m = c.metrics;
-  card.append(el("div", "nums", `${B().alt(m.apogee_ft)} · ${fmt(m.duration_s)} s · score ${fmt(m.score)} · ${fmt(m.liftoff_mass_g, 0)} g · ${fmt(m.stability_cal, 2)} cal · ${m.motor}`));
-  const failed = (c.rules || []).filter(r => !r.ok).map(r => r.rule);
-  if (failed.length) card.append(el("div", "fail", "Fails: " + failed.join(", ")));
-  if (c.verdict) card.append(el("div", "verdict", c.verdict));
-  const open = el("button", "btn primary", "Open in builder"); open.type = "button";
-  open.addEventListener("click", () => B().openDesign(JSON.parse(c.design_json), { name: c.name, motor: c.changes && c.changes.motor, delay_s: c.changes && c.changes.delay_s }));
-  card.append(el("div", "actions", open));
-  return card;
-}
-function renderAnswer(box, job) {
-  box.replaceChildren();
-  if (job.status === "failed") { box.append(el("p", "fail", job.error || "Something went wrong.")); return; }
-  if (job.status !== "done") { box.append(el("div", "stage", el("span", "spinner"), job.status === "pending" ? "Waiting for the simulation worker…" : (job.stage || "Working…"))); return; }
-  const r = job.result || {};
-  if (r.headline) box.append(el("h3", "", r.headline));
-  if (r.explanation) box.append(el("p", "", r.explanation));
-  const b = r.baseline && r.baseline.metrics;
-  if (b) box.append(el("p", "note", `The team rocket as it is: ${B().alt(b.apogee_ft)}, ${fmt(b.duration_s)} s, score ${fmt(b.score)}.`));
-  const list = el("div", "cands");
-  (r.candidates || []).forEach(c => list.append(candidateCard(c)));
-  box.append(list);
-  if ((r.next_steps || []).length) { const ul = el("ul"); for (const n of r.next_steps) ul.append(el("li", "", n)); box.append(el("strong", "", "Next steps"), ul); }
-  box.append(el("p", "note", `${(r.candidates || []).length} designs simulated in ${fmt(r.seconds, 0)} s. Every number comes from OpenRocket with your flight calibration.`));
-}
-async function sendChat(text) {
-  text = text.trim();
-  if (!text || !user) return;
-  const { weather: w, id } = weather();
-  $("chat-log").append(el("div", "bubble me", text));
-  const box = el("div", "bubble ai"); $("chat-log").append(box);
-  renderAnswer(box, { status: "pending" });
-  $("chat-input").value = ""; $("chat-send").disabled = true; $("chat-new").hidden = false;
-  try {
-    const ref = await addDoc(collection(db, "design_chats"), {
-      schema_version: 1, uid: user.uid, created_at: serverTimestamp(), status: "pending", rocket: "ederance", weather: w,
-      message: text.slice(0, 1000), target_apogee_ft: 800, ...(id ? { conditions_id: id } : {}), ...(lastChatId ? { previous_id: lastChatId } : {}),
-    });
-    if (chatWatch) chatWatch();
-    chatWatch = onSnapshot(ref, (snap) => {
-      const job = snap.data(); if (!job) return;
-      renderAnswer(box, job);
-      if (job.status === "done" || job.status === "failed") { $("chat-send").disabled = false; if (job.status === "done") lastChatId = ref.id; }
-    }, (err) => { box.replaceChildren(el("p", "fail", err.message)); $("chat-send").disabled = false; });
-  } catch (err) {
-    box.replaceChildren(el("p", "fail", err.code === "permission-denied" ? "The database refused the request. Publish the latest firestore.rules." : err.message));
-    $("chat-send").disabled = false;
-  }
-}
-$("chat-form").addEventListener("submit", (e) => { e.preventDefault(); sendChat($("chat-input").value); });
-document.querySelectorAll("#chat-examples button").forEach(b => b.addEventListener("click", () => { $("chat-input").value = b.textContent; $("chat-input").focus(); }));
-$("chat-new").addEventListener("click", () => { lastChatId = null; if (chatWatch) chatWatch(); $("chat-log").replaceChildren(); $("chat-new").hidden = true; });
 
 // ----- Saved designs (collection "designs"; the whole team can see them) -----
 const lib = { open: false, items: [] };
@@ -334,7 +273,6 @@ function ready() {
     user = u;
     await loadConditions();
     B().setCloudReady(true);
-    $("chat-send").disabled = false;
     $("save").disabled = false; $("save-copy").disabled = false; $("auto-start").disabled = false;
     fillAutoMotors();
   });
