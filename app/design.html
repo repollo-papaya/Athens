@@ -88,6 +88,24 @@
 
   /* Wood tab */
   .wood-list { display: grid; gap: 0.9rem; margin-top: 0.9rem; }
+  /* 3D print tab: part picker and 3D view */
+  #print-picker { margin-top: 0.6rem; }
+  .picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.25rem, 1fr)); gap: 0.6rem; }
+  .tile { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); display: grid; overflow: hidden; }
+  .tile.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+  .tile.off .tile-open { opacity: 0.45; }
+  .tile-open { all: unset; cursor: pointer; display: grid; gap: 0.15rem; padding: 0.5rem 0.55rem 0.35rem; text-align: left; }
+  .tile-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .tile-thumb { width: 100%; height: 6.5rem; display: block; background: var(--canvas); border-radius: 6px; }
+  .tile-name { font-weight: 600; font-size: 0.875rem; line-height: 1.25; }
+  .tile-sub { font: 400 0.75rem/1.3 var(--font-mono); color: var(--muted); }
+  .tile-check { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8125rem; padding: 0.4rem 0.55rem; border-top: 1px solid var(--line); cursor: pointer; min-height: 2.25rem; }
+  .tile-check input { width: 1.1rem; height: 1.1rem; accent-color: var(--accent); }
+  .view3d { border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); margin: 0.6rem 0; overflow: hidden; }
+  .view3d-canvas { display: block; width: 100%; height: 17rem; touch-action: none; cursor: grab; }
+  .view3d-canvas:active { cursor: grabbing; }
+  .view3d-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; padding: 0.4rem 0.5rem; border-top: 1px solid var(--line); }
+  .view3d-bar .note { margin: 0 auto 0 0; }
   .wood h3 { font-size: 0.9375rem; margin: 1rem 0 0.4rem; }
   .sketch-wrap { border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); padding: 0.5rem; margin: 0.6rem 0; }
   .sketch-wrap .sketch { display: block; width: 100%; height: auto; max-height: 22rem; font-family: var(--font-mono); }
@@ -487,6 +505,11 @@
       </div>
       <div class="actions"><button type="button" class="btn primary" id="print-all">Download all parts (ZIP of STLs)</button></div>
       <p class="note" id="print-saved" role="status" aria-live="polite"></p>
+    </div>
+    <div class="card panel-pad">
+      <h2>Choose what to print</h2>
+      <p class="note">Tap a part to see it in 3D with its dimensions and why it helps. Untick <strong>Print</strong> to leave it out of the download.</p>
+      <div id="print-picker"></div>
     </div>
     <div id="print-list" class="wood-list"></div>
   </section>

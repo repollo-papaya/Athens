@@ -94,6 +94,83 @@
     const wrap = h("div", "sketch-wrap small"); wrap.append(s); return wrap;
   }
 
+  // ---------------------------------------------------------------- 3D view
+  // A light software renderer (no libraries): flat-shaded triangles sorted back to front. Drag to turn
+  // the part; "Cut in half" removes the near half so the bay, thread and walls inside show.
+  function prepMesh(tris) {
+    const b = G.bounds(tris), c = b.lo.map((l, i) => (l + b.hi[i]) / 2);
+    const out = tris.map(t => {
+      const p = t.map(v => [v[0] - c[0], v[1] - c[1], v[2] - c[2]]);
+      const u = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]], w = [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]];
+      const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n) || 1;
+      return { p, n: n.map(x => x / l), cy: (p[0][1] + p[1][1] + p[2][1]) / 3 };
+    });
+    return { tris: out, radius: Math.hypot(...b.size) / 2 };
+  }
+  function cssColor(name, fallback) {
+    const v = getComputedStyle(document.body).getPropertyValue(name).trim();
+    const m = /^#([0-9a-f]{6})$/i.exec(v);
+    return m ? [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16)) : fallback;
+  }
+  function drawMesh(cv, mesh, yaw, pitch, cut) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1), W0 = cv.clientWidth || cv.width, H0 = cv.clientHeight || cv.height;
+    if (cv.width !== Math.round(W0 * dpr)) { cv.width = Math.round(W0 * dpr); cv.height = Math.round(H0 * dpr); }
+    const ctx = cv.getContext("2d"), w = cv.width, h = cv.height;
+    ctx.clearRect(0, 0, w, h);
+    const base = cssColor("--print", [185, 215, 240]), edge = cssColor("--fg", [22, 32, 42]);
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    // model z is up; view: x right, z up, y into the screen
+    const rot = (v) => { const x = v[0] * cy - v[1] * sy, y = v[0] * sy + v[1] * cy; return [x, y * cp - v[2] * sp, y * sp + v[2] * cp]; };
+    const k = 0.46 * Math.min(w, h) / mesh.radius, ox = w / 2, oy = h / 2;
+    const light = [-0.35, -0.75, 0.55], ll = Math.hypot(...light);
+    const list = [];
+    for (const t of mesh.tris) {
+      if (cut && t.cy < 0) continue;
+      const n = rot(t.n);
+      if (n[1] > 0.02 && !cut) continue;                     // facing away
+      const q = t.p.map(rot);
+      const shade = Math.abs(n[0] * light[0] + n[1] * light[1] + n[2] * light[2]) / ll;
+      list.push({ q, d: (q[0][1] + q[1][1] + q[2][1]) / 3, s: 0.35 + 0.65 * shade });
+    }
+    list.sort((a, b) => b.d - a.d);
+    for (const t of list) {
+      ctx.beginPath();
+      ctx.moveTo(ox + k * t.q[0][0], oy - k * t.q[0][2]); ctx.lineTo(ox + k * t.q[1][0], oy - k * t.q[1][2]); ctx.lineTo(ox + k * t.q[2][0], oy - k * t.q[2][2]);
+      ctx.closePath();
+      const c = base.map((v, i) => Math.round(v * t.s + edge[i] * (1 - t.s) * 0.25));
+      ctx.fillStyle = ctx.strokeStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
+      ctx.lineWidth = 0.6; ctx.fill(); ctx.stroke();
+    }
+  }
+  function viewer(tris, label) {
+    const mesh = prepMesh(tris);
+    const wrap = h("div", "view3d");
+    const cv = h("canvas", "view3d-canvas"); cv.setAttribute("role", "img"); cv.setAttribute("aria-label", `3D view of the ${label}; drag to turn it`);
+    const state = { yaw: -0.6, pitch: 0.35, cut: false };
+    const redraw = () => drawMesh(cv, mesh, state.yaw, state.pitch, state.cut);
+    let drag = null, raf = 0;
+    cv.addEventListener("pointerdown", (e) => { drag = [e.clientX, e.clientY, state.yaw, state.pitch]; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      state.yaw = drag[2] - (e.clientX - drag[0]) * 0.01;
+      state.pitch = Math.max(-1.5, Math.min(1.5, drag[3] + (e.clientY - drag[1]) * 0.01));
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; redraw(); });
+    });
+    const end = () => { drag = null; };
+    cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+    const cutBtn = button("Cut in half", "btn plain", () => { state.cut = !state.cut; cutBtn.textContent = state.cut ? "Show whole" : "Cut in half"; cutBtn.classList.toggle("on", state.cut); redraw(); });
+    const reset = button("Reset view", "btn plain", () => { state.yaw = -0.6; state.pitch = 0.35; redraw(); });
+    wrap.append(cv, h("div", "view3d-bar", h("span", "note", "Drag to turn"), cutBtn, reset));
+    cv.addEventListener("redraw", () => requestAnimationFrame(redraw));
+    requestAnimationFrame(redraw);
+    return wrap;
+  }
+  function thumb(tris) {
+    const cv = h("canvas", "tile-thumb"); cv.setAttribute("aria-hidden", "true");
+    requestAnimationFrame(() => drawMesh(cv, prepMesh(tris), -0.6, 0.35, false));
+    return cv;
+  }
+
   // ---------------------------------------------------------------- rocket context
   const view = () => W().view();
   const vc = (id) => view().components.find(c => c.id === id);
@@ -175,6 +252,8 @@
       `${T.ch.label} · ${L(m.o.length)} long + ${L(m.o.shoulderLen)} shoulder · ${prefs.material}, ${m.o.wall} mm walls · prints tip up, no supports`);
     const bayMl = Math.PI * m.n.info.bayR ** 2 * m.n.info.bayLen / 1000 + Math.PI * m.cap.info.cavityR ** 2 * m.cap.info.cavityLen / 1000;
     const zTop = m.o.shoulderLen + m.o.length - m.n.info.bayTopFromTip;
+    const prev = G.nose({ ...m.o, profile: (x) => RB.profileRadius(m.o.shape, x), preview: true }).tris;
+    out.append(viewer(prev, "nose cone"));
     out.append(sectionSketch(m.n.section, [[-m.o.R - 8, zTop, -m.o.R - 8, m.n.info.mouthZ, `bay ${L(m.n.info.bayLen)}`]]));
     out.append(facts([
       ["Printed nose + cap", `${g1(m.mass)} + ${g1(m.capMass)}`],
@@ -222,7 +301,23 @@
     dl.append(button("Download nose STL", "btn primary", () => save(fileName(`${window.builder.rocketName()} - nose cone ${tag} ${prefs.material}.stl`), G.stl(m.n.tris, "nose cone"))),
       button("Download cap STL", "btn", () => save(fileName(`${window.builder.rocketName()} - weight bay cap.stl`), G.stl(m.cap.tris, "weight bay cap"))));
     out.append(dl);
-    return { el: out, files: () => [{ name: `nose cone ${tag}.stl`, data: G.stl(m.n.tris, "nose cone") }, { name: "weight bay cap.stl", data: G.stl(m.cap.tris, "weight bay cap") }] };
+    return [{ key: "nose", title: "Nose cone", sub: `${T.ch.key === "same" ? "same shape" : T.ch.cal + " cal ogive"} · ${g1(m.mass)}`, preview: prev, el: out,
+               files: () => [{ name: `nose cone ${tag}.stl`, data: G.stl(m.n.tris, "nose cone") }] },
+            capCard(m)];
+  }
+  // The weight bay's cap: its own print, shown with the nose's numbers.
+  function capCard(m) {
+    const cap = m.cap, prev = G.bayCap({ preview: true }).tris;
+    const out = card("Weight bay cap", `Screws into the nose's weight bay · hex head ${L(cap.info.acrossFlats)} across flats · ${g1(m.capMass)} · prints head down, no supports`);
+    out.append(viewer(prev, "weight bay cap"));
+    out.append(sectionSketch(cap.section, []));
+    out.append(facts([["Weight", g1(m.capMass)], ["Thread", `${fmt(m.n.info.pitch, 0)} mm pitch, right-handed`], ["Also holds", `${fmt(Math.PI * cap.info.cavityR ** 2 * cap.info.cavityLen / 1000, 1)} mL of weight inside`],
+      ["Turn", "clockwise to close"]]));
+    out.append(whyBox(`It closes the weight bay so the lead shot or BBs can't move or fall out in flight or under the parachute. It's hollow, so it holds weight too, and the head sits inside the nose's shoulder, out of the way of the eggs.`,
+      `Print it with the nose: they're made to fit each other (0.4 mm clearance on the thread). If it's tight, run it in and out a few times; if it's loose, a turn of tape on the thread holds it.`));
+    out.append(printNotes(["Hex head on the bed, no supports, 0.2 mm layers or finer so the thread is clean, 3 walls, 20% infill."]));
+    out.append(h("div", "actions", button("Download STL", "btn primary", () => save(fileName(`${window.builder.rocketName()} - weight bay cap.stl`), G.stl(cap.tris, "weight bay cap")))));
+    return { key: "cap", title: "Weight bay cap", sub: g1(m.capMass), preview: prev, el: out, files: () => [{ name: "weight bay cap.stl", data: G.stl(cap.tris, "weight bay cap") }] };
   }
 
   // ---------------------------------------------------------------- transitions
@@ -245,6 +340,8 @@
     const out = card(printed ? `${c.name} (printed, on the rocket)` : `Transition: ${c.name}`,
       `${L(2 * o.foreR)} to ${L(2 * o.aftR)}, ${L(o.length)} long with ${L(o.foreShoulderLen)} and ${L(o.aftShoulderLen)} shoulders · hollow ${prefs.material}, ${o.wall} mm walls` +
       (o.capAft ? " · closed at the back with a screw-eye boss" : " · open"));
+    const prev = G.transition({ ...o, preview: true }).tris;
+    out.append(viewer(prev, "transition"));
     out.append(sectionSketch(t.section, []));
     const diff = mass - (cur ? cur.mass_g : c.mass_g);
     out.append(facts([
@@ -269,7 +366,8 @@
       "Sand the shoulders until they slide into the tubes snugly; glue the one that stays (the end that doesn't separate)."]));
     const name = `transition ${L(2 * o.foreR)} to ${L(2 * o.aftR)}`.replace(/[^\w .-]/g, "");
     out.append(h("div", "actions", button("Download STL", "btn primary", () => save(fileName(`${window.builder.rocketName()} - ${name}.stl`), G.stl(t.tris, "transition")))));
-    return { el: out, files: () => [{ name: `${name} (${c.id}).stl`, data: G.stl(t.tris, "transition") }] };
+    return { key: "trans-" + c.id, title: up ? "Transition, small to big" : "Transition, big to small", sub: `${L(2 * o.foreR)} → ${L(2 * o.aftR)} · ${g1(mass)}`, preview: prev, el: out,
+      files: () => [{ name: `${name} (${c.id}).stl`, data: G.stl(t.tris, "transition") }] };
   }
 
   // ---------------------------------------------------------------- fin alignment guide
@@ -281,6 +379,8 @@
     const gd = G.finGuide(o), mass = grams(gd.tris);
     const fits = gd.info.diameter <= BED - 10;
     const out = card(`Fin alignment guide: ${f.name}`, `${f.fin_count} slots, ${fmt(360 / f.fin_count, 0)}° apart, for ${L(f.thickness_mm, 2)} fins on the ${tube.name} · ${g1(mass)} · prints flat`);
+    const prev = G.finGuide({ ...o, preview: true }).tris;
+    out.append(viewer(prev, "fin guide"));
     out.append(guideSketch(gd.outline, gd.info));
     out.append(facts([["Across", L(gd.info.diameter)], ["Bore", `${L(gd.info.bore)} (tube ${L(2 * tube.outer_radius_mm)})`], ["Slot", L(gd.info.slot)],
       ["Fits a 250 mm bed", fits ? "yes" : "no: print the fins' half at a time", fits ? "good" : "bad"]]));
@@ -291,7 +391,8 @@
     out.append(printNotes(["Flat on the bed, no supports, 0.2 mm layers, 3 walls, 20% infill.",
       `The slots are ${L(gd.info.slot, 2)} wide for ${L(f.thickness_mm, 2)} fins: if your balsa is thicker, sand the slot or reprint after changing the thickness on the Build or Wood tab.`]));
     out.append(h("div", "actions", button("Download STL", "btn primary", () => save(fileName(`${window.builder.rocketName()} - fin guide ${f.fin_count} fins.stl`), G.stl(gd.tris, "fin guide")))));
-    return { el: out, files: () => [{ name: `fin guide ${f.fin_count} fins.stl`, data: G.stl(gd.tris, "fin guide") }] };
+    return { key: "guide-" + f.id, title: "Fin alignment guide", sub: `${f.fin_count} fins · ${g1(mass)}`, preview: prev, el: out,
+      files: () => [{ name: `fin guide ${f.fin_count} fins.stl`, data: G.stl(gd.tris, "fin guide") }] };
   }
 
   function printNotes(lines) {
@@ -300,29 +401,62 @@
   }
 
   // ---------------------------------------------------------------- render
-  let built = [];
+  // ---------------------------------------------------------------- render: pick a part, see it, download
+  let built = [], selKey = null;
+  const skip = new Set();
+  try { for (const k of JSON.parse(localStorage.getItem("athens-print-skip") || "[]")) skip.add(k); } catch {}
+  const saveSkip = () => { try { localStorage.setItem("athens-print-skip", JSON.stringify([...skip])); } catch {} };
+  const chosen = () => built.filter(x => !skip.has(x.key));
+  function picker() {
+    const grid = h("div", "picker"); grid.setAttribute("role", "list");
+    for (const x of built) {
+      const tile = h("div", "tile" + (x.key === selKey ? " on" : "") + (skip.has(x.key) ? " off" : "")); tile.setAttribute("role", "listitem");
+      const open = h("button", "tile-open"); open.type = "button"; open.setAttribute("aria-pressed", String(x.key === selKey));
+      open.append(thumb(x.preview), h("span", "tile-name", x.title), h("span", "tile-sub", x.sub));
+      open.addEventListener("click", () => { selKey = x.key; showSelected(); });
+      const lab = h("label", "tile-check"), cb = h("input"); cb.type = "checkbox"; cb.checked = !skip.has(x.key);
+      cb.addEventListener("change", () => { if (cb.checked) skip.delete(x.key); else skip.add(x.key); saveSkip(); tile.classList.toggle("off", !cb.checked); updateAll(); });
+      lab.append(cb, " Print");
+      tile.append(open, lab);
+      grid.append(tile);
+    }
+    return grid;
+  }
+  function updateAll() {
+    const n = chosen().length;
+    $("print-all").disabled = !n;
+    $("print-all").textContent = n === built.length ? `Download all ${n} parts (ZIP of STLs)` : `Download ${n} selected part${n === 1 ? "" : "s"} (ZIP of STLs)`;
+  }
+  function showSelected() {
+    document.querySelectorAll("#print-picker .tile").forEach((t, i) => { const on = built[i] && built[i].key === selKey; t.classList.toggle("on", on); t.querySelector(".tile-open").setAttribute("aria-pressed", String(on)); });
+    const x = built.find(b => b.key === selKey);
+    $("print-list").replaceChildren(...(x ? [x.el] : []));
+    // canvases are sized on first paint; redraw now that the card is in the page
+    if (x) x.el.querySelectorAll(".view3d-canvas").forEach(cv => cv.dispatchEvent(new Event("redraw")));
+  }
   function render() {
     if ($("pane-print").hidden) return;
     const b = window.builder; if (!b || !b.wood || !view()) return;
     const parts = W().parts(), scroll = window.scrollY;
     built = [];
     const nose = parts.find(p => p.type === "NoseCone" && !p.flipped);
-    if (nose) built.push(noseCard(nose));
+    if (nose) built.push(...noseCard(nose));
     for (const t of parts.filter(p => p.type === "Transition")) built.push(transCard(t));
     for (const f of parts.filter(isFins)) { const g = guideCard(f); if (g) built.push(g); }
-    const cards = built.map(x => x.el);
-    if (!cards.length) cards.push(h("div", "card panel-pad", h("p", "note", "Nothing to print yet. Add a nose cone, transitions or fins on the Build tab (or start from the team rocket).")));
-    $("print-list").replaceChildren(...cards);
-    $("print-all").disabled = !built.length;
+    if (!built.some(x => x.key === selKey)) selKey = built.length ? built[0].key : null;
+    $("print-picker").replaceChildren(...(built.length ? [picker()] : [h("p", "note", "Nothing to print yet. Add a nose cone, transitions or fins on the Build tab (or start from the team rocket).")]));
+    showSelected();
+    updateAll();
     window.scrollTo(0, scroll);
   }
   addEventListener("builder-updated", () => render());
   $("print-material").value = prefs.material;
   $("print-material").addEventListener("change", () => { prefs.material = $("print-material").value; savePrefs(); cache.clear(); render(); });
   $("print-all").addEventListener("click", () => {
-    const files = built.flatMap(x => x.files());
+    const files = chosen().flatMap(x => x.files());
+    if (!files.length) return;
     save(fileName(`${window.builder.rocketName()} - 3D print parts.zip`), G.zip(files), "application/zip");
-    $("print-saved").textContent = `Saved ${files.length} STL files in one ZIP: ${files.map(f => f.name.replace(/\.stl$/, "")).join(", ")}. Millimetres, each standing the way it prints.`;
+    $("print-saved").textContent = `Saved ${files.length} STL file${files.length === 1 ? "" : "s"} in one ZIP: ${files.map(f => f.name.replace(/\.stl$/, "")).join(", ")}. Millimetres, each standing the way it prints.`;
   });
   window.print3dTest = { noseModel, render };
 })();

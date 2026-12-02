@@ -86,13 +86,13 @@
   const BAY = { r: 10, pitch: 3, depth: 1.2, threadLen: 10, wall: 1.2, top: 1.2, clearance: 0.4, maxLen: 45 };
   function nose(o) {
     const { R, length: L, shoulderR, shoulderLen: Ls, wall: w } = o;
-    const bay = { ...BAY, ...(o.bay || {}) };
+    const bay = { ...BAY, ...(o.bay || {}) }, P = !!o.preview;   // preview: a light mesh for the on-screen 3D view
     const shape = o.profile || ((x) => ogive(x, R, L));     // radius at distance x from the tip
     const Zt = Ls + L, rOut = (z) => Math.min(R, Math.max(0, shape(Zt - z)));
     const rbo = bay.r + bay.depth + bay.wall;               // bay tube outside
     const tb = 2;                                          // bulkhead thickness
     // shell inside, from the base up until it reaches the axis (solid tip above)
-    const inner = insetProfile(rOut, Ls, Zt, w, 70).filter(([, r]) => r > 0.4);
+    const inner = insetProfile(rOut, Ls, Zt, w, P ? 24 : 70).filter(([, r]) => r > 0.4);
     const zTipIn = inner.length ? inner[inner.length - 1][0] : Ls;
     // bay top: as far forward as the shell leaves 1.5 mm round it
     let zTop = Ls + 5;
@@ -101,33 +101,34 @@
     const zb = 5;                                         // bay mouth up inside the shoulder, so the cap's head sits in it
     const thread = (z) => (t) => bay.r + bay.depth * groove(z, t, bay.pitch);
     const prof = [{ r: 0, z: Zt, axis: true }];
-    for (let i = 1; i <= 70; i++) { const z = Zt - (Zt - Ls) * Math.pow(i / 70, 1.5); prof.push({ r: rOut(Math.max(Ls, z)), z: Math.max(Ls, z) }); }
+    const nOut = P ? 24 : 70;
+    for (let i = 1; i <= nOut; i++) { const z = Zt - (Zt - Ls) * Math.pow(i / nOut, 1.5); prof.push({ r: rOut(Math.max(Ls, z)), z: Math.max(Ls, z) }); }
     prof.push({ r: shoulderR, z: Ls }, { r: shoulderR, z: 0 }, { r: shoulderR - w, z: 0 }, { r: shoulderR - w, z: Ls - tb },
       { r: rbo, z: Ls - tb }, { r: rbo, z: zb });
-    for (let z = zb; z <= zb + bay.threadLen + 1e-9; z += 0.25) prof.push({ r: thread(z), z });
+    for (let z = zb; z <= zb + bay.threadLen + 1e-9; z += P ? 0.75 : 0.25) prof.push({ r: thread(z), z });
     prof.push({ r: bay.r, z: zb + bay.threadLen }, { r: bay.r, z: zTop }, { r: 0, z: zTop, axis: true }, { r: 0, z: zTop + bay.top, axis: true },
       { r: rbo, z: zTop + bay.top }, { r: rbo, z: Ls });
     const innerFromBase = inner.filter(([z]) => z >= Ls);
     prof.push({ r: innerFromBase[0][1], z: Ls });
     for (const [z, r] of innerFromBase.slice(1)) prof.push({ r, z });
     prof.push({ r: 0, z: zTipIn + 0.01, axis: true });
-    const tris = sweep(prof, angles(120));
+    const tris = sweep(prof, angles(P ? 40 : 120));
     const bayLen = zTop - zb - bay.threadLen;                    // smooth part above the thread
     return { tris, info: { height: Zt, diameter: 2 * R, shoulderLen: Ls, bayR: bay.r, bayTopFromTip: r1(Zt - zTop), bayLen: r1(zTop - zb), mouthZ: zb, smoothBayLen: r1(bayLen),
       threadLen: bay.threadLen, pitch: bay.pitch }, section: prof };
   }
   // Hex-head cap that screws into the bay. Printed head down; hollow, so it holds ballast too.
   function bayCap(o = {}) {
-    const bay = { ...BAY, ...(o.bay || {}) };
+    const bay = { ...BAY, ...(o.bay || {}) }, P = !!o.preview;
     const flats = o.flats || 15, Th = 4, top = Th + bay.threadLen - 1, floor = 1.6;
     const hex = (t) => flats / Math.cos(((t % (Math.PI / 3)) + Math.PI / 3) % (Math.PI / 3) - Math.PI / 6);
     const male = (z) => (t) => bay.r - bay.clearance + bay.depth * groove(z - Th, t, bay.pitch);
     const ri = bay.r - bay.clearance - 1.2;
     const prof = [{ r: 0, z: 0, axis: true }, { r: hex, z: 0 }, { r: hex, z: Th }];
-    for (let z = Th; z <= top + 1e-9; z += 0.25) prof.push({ r: male(z), z });
+    for (let z = Th; z <= top + 1e-9; z += P ? 0.75 : 0.25) prof.push({ r: male(z), z });
     prof.push({ r: ri, z: top }, { r: ri, z: floor }, { r: 0, z: floor, axis: true });
     const corners = [0, 1, 2, 3, 4, 5].map(k => k * Math.PI / 3);
-    return { tris: sweep(prof, angles(120, corners)), info: { height: top, acrossFlats: 2 * flats, cavityR: ri, cavityLen: top - floor }, section: prof };
+    return { tris: sweep(prof, angles(P ? 42 : 120, corners)), info: { height: top, acrossFlats: 2 * flats, cavityR: ri, cavityLen: top - floor }, section: prof };
   }
 
   // ---------------------------------------------------------------- transition
@@ -136,17 +137,17 @@
   function transition(o) {
     const { foreR, aftR, length: L, foreShoulderR, foreShoulderLen: Lf, aftShoulderR, aftShoulderLen: La, wall: w, capFore, capAft } = o;
     const rAt = o.rAt || ((x) => foreR + (aftR - foreR) * x / L);
-    const tcap = 2.4, boss = 10, bossR = 6, hole = 1.6;
+    const tcap = 2.4, boss = 10, bossR = 6, hole = 1.6, P = !!o.preview, nS = P ? 12 : 40;
     // outline in the part's own frame: x from the fore shoulder's end (0) to the aft shoulder's end
     const x0 = 0, xb = Lf, xe = Lf + L, x1 = Lf + L + La;
     const outer = [], innerPts = [];
     outer.push([Lf > 0 ? foreShoulderR : foreR, x0]);
     if (Lf > 0) outer.push([foreShoulderR, xb], [foreR, xb]);
-    for (let i = 1; i < 40; i++) { const x = L * i / 40; outer.push([rAt(x), xb + x]); }
+    for (let i = 1; i < nS; i++) { const x = L * i / nS; outer.push([rAt(x), xb + x]); }
     outer.push([aftR, xe]);
     if (La > 0) outer.push([aftShoulderR, xe], [aftShoulderR, x1]);
     // inside, aft to fore
-    const ins = insetProfile(rAt, 0, L, w, 40).map(([x, r]) => [Math.max(r, 1), xb + x]).reverse();
+    const ins = insetProfile(rAt, 0, L, w, nS).map(([x, r]) => [Math.max(r, 1), xb + x]).reverse();
     const aftIn = (La > 0 ? aftShoulderR : aftR) - w, foreIn = (Lf > 0 ? foreShoulderR : foreR) - w;
     const prof = [];
     const add = ([r, z]) => prof.push({ r, z });
@@ -160,8 +161,8 @@
     else add([foreIn, x0]);
     // print orientation: capped end down, else the bigger end down
     const flip = capAft || (!capFore && aftR > foreR);
-    const P = prof.map(v => ({ r: v.r, z: flip ? x1 - v.z : v.z }));
-    return { tris: sweep(P, angles(120)), info: { height: x1, diameter: 2 * Math.max(foreR, aftR), capped: capFore || capAft, upsideDown: flip }, section: P };
+    const Q = prof.map(v => ({ r: v.r, z: flip ? x1 - v.z : v.z }));
+    return { tris: sweep(Q, angles(P ? 40 : 120)), info: { height: x1, diameter: 2 * Math.max(foreR, aftR), capped: capFore || capAft, upsideDown: flip }, section: Q };
   }
 
   // ---------------------------------------------------------------- fin alignment guide
@@ -184,7 +185,7 @@
     const corners = arms.flatMap(phi => [a, -a].flatMap(y => [phi + Math.atan2(y, armEnd), phi + Math.asin(y / ring)])
       .concat([s, -s].flatMap(y => [phi + Math.atan2(y, slotEnd), phi + Math.asin(y / bore)])));
     const prof = [{ r: rIn, z: 0 }, { r: rOut, z: 0 }, { r: rOut, z: H }, { r: rIn, z: H }];
-    const th = angles(1440, corners);
+    const th = angles(o.preview ? 240 : 1440, corners);
     return { tris: sweep(prof, th), info: { height: H, diameter: 2 * armEnd, bore: 2 * bore, slot: 2 * s }, outline: th.map(t => [t, rIn(t), rOut(t)]) };
   }
 
