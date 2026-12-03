@@ -511,6 +511,15 @@
 
   // ---------------------------------------------------------------- render
   let dirty = true;
+  // Wide screens: the drawing on the left, its numbers, dimensions and "why" on the right; options below.
+  function splitTop(card) {
+    const sk = card.querySelector(":scope > .sketch-wrap");
+    if (!sk) return;
+    const side = h("div", "wood-side"), top = h("div", "wood-top");
+    let n = sk.nextSibling;
+    while (n && !(n.tagName === "H3" && /options/i.test(n.textContent)) && !(n.classList && n.classList.contains("actions") && /download/i.test(n.textContent))) { const next = n.nextSibling; side.append(n); n = next; }
+    sk.replaceWith(top); top.append(sk, side);
+  }
   function render() {
     if ($("pane-wood").hidden) { dirty = true; return; }
     dirty = false;
@@ -534,6 +543,7 @@
     const nonWood = parts.filter(p => (isFins(p) || ["CenteringRing", "Bulkhead", "EngineBlock"].includes(p.type)) && !isWood(matOf(p)));
     if (nonWood.length) cards.push(h("p", "note", `Not wood, so not shown: ${nonWood.map(p => `${p.name} (${matOf(p).toLowerCase()})`).join(", ")}. Change the material in its editor on the Build tab to see it here.`));
     if (!fins.length && !solid.length && !mounts.length) cards.push(h("div", "card panel-pad", h("p", "note", "No wood parts yet. Add fins, a motor mount with centering rings, or bulkheads on the Build tab (or start from the team rocket).")));
+    for (const c of cards) splitTop(c);
     list.replaceChildren(...cards);
     $("wood-dxf-all").disabled = !fins.length && !solid.length;
     window.scrollTo(0, scroll);
