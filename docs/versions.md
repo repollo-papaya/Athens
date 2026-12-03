@@ -1,0 +1,52 @@
+# Athens versions
+
+## Athens 1.0
+
+The app as it was on December 3, 2026, before the overnight improvements.
+
+- Commit: `1831ffd` ("3D print tab: tap a part to see it in 3D, choose which parts to print")
+- Saved as the branch `athens-1.0-branch`, which never changes.
+
+To go back to Athens 1.0, put `main` back to that commit; the Athens 2.0 commits stay in the history and can be brought back the same way.
+
+## Athens 2.0
+
+Everything after Athens 1.0. Made for beginners, laid out for a computer first and still working on a phone.
+
+- **Home page.** A friendly start page:
+  - the two ways in ("Design one for me", "Build my own")
+  - what the rocket has to do
+  - five steps from idea to launch, each linking straight to its page or tab
+  - words beginners meet, with plain explanations
+  - tips and how the score works
+  - the team's project notes folded away
+- **Same navigation everywhere.** Home · Conditions · Design.
+- **Conditions page.** Fills in elevation, wind, humidity and temperature from the Open-Meteo forecast for the launch town, day and hour, or for this device's location. It warns about wind over 20 mph and about gusts.
+- **Design page.**
+  - Links like `design.html#print` open that tab, and `#team` opens the team rocket.
+  - Tabs: Build, Fly, Auto design, Wood, 3D print, Guide. All six fit on a phone.
+  - **3D print tab.** "Tools for building" added next to the rocket parts:
+    - fin-line marking ring (fin lines and the rail-button line)
+    - line-and-square guide (draws fin lines and holds each fin square)
+    - fin alignment guide
+    - tube cutting guides for every tube size
+    - CG balance stand, with where this rocket should balance
+  - On a computer, the 3D print tab shows the parts down the left and the chosen part on the right, with the 3D view and the drawing side by side.
+  - **Wood tab.** On a computer, each drawing sits beside its numbers.
+  - **Guide tab (new).**
+    - a shopping list with this rocket's sizes
+    - build steps with this rocket's measurements (tube lengths, fin slot positions, ring positions, rail button positions, nose weight, CG)
+    - a launch-day checklist and safety notes
+    - tick-offs saved per rocket, and a print-friendly layout
+  - **Fly tab: flight log.**
+    - Each real flight is kept with the prediction at the time, the contest score and whether the eggs survived.
+    - The log downloads as a CSV in the team log's columns, for calibration.
+  - **More materials** for the builder:
+    - tubes: Kraft phenolic, Blue Tube, carbon fiber
+    - woods: lite plywood, spruce, pine
+    - foams: foam board, Styrofoam, Depron
+    - plastics: polycarbonate, acrylic, nylon, TPU, ASA
+    - other: epoxy
+    - fabrics: light ripstop, 1 mil film, Mylar, silk
+  - The status bar explains liftoff, stability, rules and apogee when you hover over them.
+  - Plainer message when the simulation worker is off.

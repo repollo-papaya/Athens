@@ -10,7 +10,7 @@
   const IN = 25.4;
   const STOCK = [[1 / 16, "1/16 in"], [3 / 32, "3/32 in"], [1 / 8, "1/8 in"]];   // balsa and ply thicknesses sold in the US
   const WOODS = ["Balsa", "Basswood", "Birch plywood"];
-  const isWood = (m) => /balsa|bass|ply|wood|spruce/i.test(m || "");
+  const isWood = (m) => /balsa|bass|ply|wood|spruce|pine|poplar/i.test(m || "");
   const isFins = (c) => /FinSet$/.test(c.type);
   const r1 = (v) => Math.round(v * 10) / 10;
 

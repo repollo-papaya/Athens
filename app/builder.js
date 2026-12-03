@@ -314,8 +314,12 @@
     "Paper (spiral tube)": 0.9, "Cardboard": 0.68, "Balsa": 0.13, "Basswood": 0.5, "Birch plywood": 0.63,
     "Plastic (polystyrene)": 1.05, "Foam": 0.13, "Fiberglass": 1.85, "Delrin": 1.42, "Aluminum": 2.7,
     "PLA": 1.24, "PETG": 1.27, "ABS": 1.05, "Cast urethane resin": 1.2,
+    // more of what model and mid-power rockets are made of (g/cm³, as OpenRocket's database)
+    "Kraft phenolic tube": 0.95, "Blue Tube (vulcanized fibre)": 1.3, "Carbon fiber": 1.78, "Lite plywood (poplar)": 0.48,
+    "Spruce": 0.45, "Pine": 0.53, "Cardstock": 0.8, "Foam board": 0.25, "Styrofoam (blue board)": 0.032, "Depron foam": 0.04,
+    "Polycarbonate (Lexan)": 1.2, "Acrylic": 1.19, "Nylon": 1.15, "TPU (flexible filament)": 1.21, "ASA": 1.07, "Epoxy": 1.2,
   };
-  const CLOTH = { "Ripstop nylon": 67, "Plastic film (0.5 mil)": 12 };
+  const CLOTH = { "Ripstop nylon": 67, "Ripstop nylon, light (1.1 oz)": 37, "Plastic film (0.5 mil)": 12, "Plastic film (1 mil)": 24, "Mylar (streamer)": 17, "Silk": 40 };
   const DEFAULT_MATERIAL = {
     NoseCone: "Plastic (polystyrene)", BodyTube: "Paper (spiral tube)", Transition: "Plastic (polystyrene)",
     InnerTube: "Cardboard", TubeCoupler: "Cardboard", CenteringRing: "Birch plywood", Bulkhead: "Birch plywood",
