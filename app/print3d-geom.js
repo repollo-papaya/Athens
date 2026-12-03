@@ -189,6 +189,92 @@
     return { tris: sweep(prof, th), info: { height: H, diameter: 2 * armEnd, bore: 2 * bore, slot: 2 * s }, outline: th.map(t => [t, rIn(t), rOut(t)]) };
   }
 
+  // ---------------------------------------------------------------- prisms (flat outlines pushed straight up)
+  // Ear-clipping triangulation of a simple polygon given as [[x, y], ...] in either winding.
+  function triangulate(poly) {
+    let a2 = 0;
+    for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; a2 += p[0] * q[1] - q[0] * p[1]; }
+    const idx = poly.map((_, i) => i);
+    if (a2 < 0) idx.reverse();                                   // work counter-clockwise
+    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const inside = (p, a, b, c) => cross(a, b, p) > 1e-12 && cross(b, c, p) > 1e-12 && cross(c, a, p) > 1e-12;
+    const out = [];
+    let guard = idx.length * idx.length + 10;
+    while (idx.length > 3 && guard-- > 0) {
+      let cut = false;
+      for (let i = 0; i < idx.length; i++) {
+        const ia = idx[(i + idx.length - 1) % idx.length], ib = idx[i], ic = idx[(i + 1) % idx.length];
+        const a = poly[ia], b = poly[ib], c = poly[ic];
+        if (cross(a, b, c) <= 1e-12) continue;                   // reflex or flat corner
+        if (idx.some(j => j !== ia && j !== ib && j !== ic && inside(poly[j], a, b, c))) continue;
+        out.push([ia, ib, ic]); idx.splice(i, 1); cut = true; break;
+      }
+      if (!cut) { idx.splice(0, 1); }                            // degenerate leftovers: drop a point
+    }
+    if (idx.length === 3) out.push([idx[0], idx[1], idx[2]]);
+    return out;
+  }
+  // Prism: the outline in the x-y plane pushed up to height h along z. Watertight, outward facing.
+  function extrude(poly, h) {
+    const faces = triangulate(poly), tris = [];
+    const B = poly.map(([x, y]) => [x, y, 0]), T = poly.map(([x, y]) => [x, y, h]);
+    for (const [a, b, c] of faces) { tris.push([B[a], B[c], B[b]]); tris.push([T[a], T[b], T[c]]); }
+    for (let i = 0; i < poly.length; i++) {
+      const j = (i + 1) % poly.length;
+      tris.push([B[i], B[j], T[j]]); tris.push([B[i], T[j], T[i]]);
+    }
+    if (volumeOf(tris) < 0) for (const t of tris) { const x = t[1]; t[1] = t[2]; t[2] = x; }
+    return tris;
+  }
+  const mapTris = (tris, f) => tris.map(t => t.map(f));
+
+  // ---------------------------------------------------------------- shop tools
+  // Fin-line marking ring: slides over a body tube; a V notch in the bore at each fin line and a square
+  // notch on the rail-button line leave the tube showing, so a pencil marks exactly where each goes.
+  function markRing(o) {
+    const { tubeR, finAngles, railAngle, height: H = 8 } = o;
+    const bore = tubeR + 0.25, Ro = bore + 7, depth = 3.5;
+    const fHalf = 1.0 / bore, rHalf = 2.2 / bore;              // slots 2 mm wide for fins, 4.4 mm for the rail line
+    const rel = (t, phi) => { let d = t - phi; d = ((d + Math.PI) % TAU + TAU) % TAU - Math.PI; return d; };
+    const rIn = (t) => {
+      for (const phi of finAngles) if (Math.abs(rel(t, phi)) < fHalf) return bore + depth;
+      if (railAngle != null && Math.abs(rel(t, railAngle)) < rHalf) return bore + depth;
+      return bore;
+    };
+    const corners = finAngles.flatMap(p => [p - fHalf, p + fHalf]).concat(railAngle != null ? [railAngle - rHalf, railAngle + rHalf] : []);
+    const prof = [{ r: rIn, z: 0 }, { r: Ro, z: 0 }, { r: Ro, z: H }, { r: rIn, z: H }];
+    const th = angles(o.preview ? 180 : 720, corners);
+    return { tris: sweep(prof, th), info: { height: H, diameter: 2 * Ro, bore: 2 * bore, notchDepth: depth }, outline: th.map(t => [t, rIn(t), Ro]) };
+  }
+  // Line and square guide: a long bar whose bottom is curved to sit on the tube and whose flat face
+  // stands exactly square to the tube (it points at the tube's centre). Draw the fin lines along that
+  // face, then hold each fin against it while the glue sets. Prints lying on the square face.
+  function lineGuide(o) {
+    const { tubeR, length: Lg, width: Wd = 14, height: Hd = 20 } = o;
+    const n = o.preview ? 10 : 30, relief = 1.2, arc = (x) => Math.sqrt(Math.max(0, tubeR * tubeR - x * x)) - tubeR;
+    // a small notch at the corner where the fin meets the tube leaves room for the glue fillet
+    const poly = [[0, Hd], [0, relief], [relief, relief]];
+    for (let i = 0; i <= n; i++) { const x = relief + (Wd - relief) * i / n; poly.push([x, arc(x)]); }
+    poly.push([Wd, Hd]);
+    const tris = mapTris(extrude(poly, Lg), ([x, y, z]) => [z, y, x]);   // the square face (x = 0) goes on the bed
+    if (volumeOf(tris) < 0) for (const t of tris) { const x = t[1]; t[1] = t[2]; t[2] = x; }
+    return { tris, info: { length: Lg, width: Wd, height: Hd, sizeY: Hd - (Math.sqrt(tubeR * tubeR - Wd * Wd) - tubeR) }, outline: poly };
+  }
+  // Tube cutting guide: a snug collar; run the knife round the tube along its flat, square end.
+  function cutGuide(o) {
+    const { tubeR, height: H = 30, wall = 4 } = o;
+    const bore = tubeR + 0.3, Ro = bore + wall, lip = 6;
+    // a thicker band at the cutting end keeps that face true and gives the blade a wide rest
+    const prof = [{ r: bore, z: 0 }, { r: Ro + 3, z: 0 }, { r: Ro + 3, z: lip }, { r: Ro, z: lip + 2 }, { r: Ro, z: H }, { r: bore, z: H }];
+    return { tris: sweep(prof, angles(o.preview ? 60 : 240)), info: { height: H, diameter: 2 * (Ro + 3), bore: 2 * bore }, section: prof };
+  }
+  // CG balance stand: a narrow ridge to balance the finished rocket on (motor in) and find its CG.
+  function cgStand(o = {}) {
+    const W0 = 70, H = 55, top = 3, depth = o.depth || 40;
+    const poly = [[-W0 / 2, 0], [W0 / 2, 0], [W0 / 2, 6], [top / 2 + 4, H - 14], [top / 2, H], [-top / 2, H], [-top / 2 - 4, H - 14], [-W0 / 2, 6]];
+    return { tris: extrude(poly, depth), info: { height: depth, width: W0, ridge: top, standHeight: H }, outline: poly };
+  }
+
   // ---------------------------------------------------------------- files
   function stl(tris, name = "part") {
     const buf = new ArrayBuffer(84 + 50 * tris.length), dv = new DataView(buf);
@@ -245,7 +331,7 @@
     return { triangles: tris.length, degenerate, open, dup, volume: volumeOf(tris) };
   }
 
-  const api = { sweep, angles, groove, ogive, nose, bayCap, transition, finGuide, stl, zip, check, volumeOf, bounds, BAY };
+  const api = { sweep, angles, groove, ogive, nose, bayCap, transition, finGuide, markRing, lineGuide, cutGuide, cgStand, extrude, triangulate, stl, zip, check, volumeOf, bounds, BAY };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Print3D = api;
 })(typeof window !== "undefined" ? window : globalThis);

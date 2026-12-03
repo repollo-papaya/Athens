@@ -391,8 +391,118 @@
     out.append(printNotes(["Flat on the bed, no supports, 0.2 mm layers, 3 walls, 20% infill.",
       `The slots are ${L(gd.info.slot, 2)} wide for ${L(f.thickness_mm, 2)} fins: if your balsa is thicker, sand the slot or reprint after changing the thickness on the Build or Wood tab.`]));
     out.append(h("div", "actions", button("Download STL", "btn primary", () => save(fileName(`${window.builder.rocketName()} - fin guide ${f.fin_count} fins.stl`), G.stl(gd.tris, "fin guide")))));
-    return { key: "guide-" + f.id, title: "Fin alignment guide", sub: `${f.fin_count} fins · ${g1(mass)}`, preview: prev, el: out,
+    return { key: "guide-" + f.id, group: "tool", title: "Fin alignment guide", sub: `${f.fin_count} fins · ${g1(mass)}`, preview: prev, el: out,
       files: () => [{ name: `fin guide ${f.fin_count} fins.stl`, data: G.stl(gd.tris, "fin guide") }] };
+  }
+
+  // ---------------------------------------------------------------- shop tools
+  // Printed helpers for building the rocket: they don't fly, so their weight doesn't matter.
+  const toolCard = (title, sub) => { const c = card(title, sub); c.classList.add("tool"); return c; };
+  const howTo = (title, steps) => { const b = h("div", "why-box steps"); b.append(h("strong", "", title)); const ol = h("ol", ""); for (const s of steps) ol.append(h("li", "", s)); b.append(ol); return b; };
+  const size3 = (tris) => { const s = G.bounds(tris).size; return s.map(v => L(v)).join(" × "); };
+  const rad = (deg) => (deg || 0) * Math.PI / 180;
+
+  // Fin-line marking ring for the tube the fins are on.
+  function markCard(f) {
+    const tube = vc(f.parent);
+    if (!tube || tube.type !== "BodyTube") return null;
+    const rails = W().parts().filter(p => (p.type === "RailButton" || p.type === "LaunchLug") && p.parent === tube.id);
+    const rail = rails[0] || W().parts().find(p => p.type === "RailButton" || p.type === "LaunchLug");
+    const base = rad(f.base_rotation_deg), n = f.fin_count;
+    const finAngles = Array.from({ length: n }, (_, k) => base + k * 2 * Math.PI / n);
+    const o = { tubeR: tube.outer_radius_mm, finAngles, railAngle: rail ? rad(rail.angle_deg ?? 0) : null };
+    const g = G.markRing(o), prev = G.markRing({ ...o, preview: true }).tris;
+    const between = rail && finAngles.every(a => Math.abs(Math.cos(a - o.railAngle) - 1) > 1e-3);
+    const out = toolCard(`Fin-line marking ring: ${tube.name}`, `Slides over the ${L(2 * tube.outer_radius_mm)} tube · ${n} fin slots ${fmt(360 / n, 0)}° apart${rail ? " + one wide slot for the rail buttons" : ""} · prints flat`);
+    out.append(viewer(prev, "marking ring"));
+    out.append(facts([["Across", L(g.info.diameter)], ["Bore", L(g.info.bore)], ["Fin slots", `${n}, 2 mm wide`], ["Rail slot", rail ? (between ? "4.4 mm wide, halfway between two fins" : "4.4 mm wide") : "none (no rail buttons on the rocket)"]]));
+    out.append(whyBox(`Fins have to be glued on lines exactly ${fmt(360 / n, 0)}° apart, and the rail buttons on a line between two fins. Measuring that round a tube with a ruler is hard; this ring does it for you.`,
+      rail && between ? `The wide slot is the rail-button line: it sits halfway between two fins so the rail clears them.` : null));
+    out.append(howTo("How to use it", [
+      "Slide the ring onto the tube near the back end.",
+      "Put a sharp pencil in each slot and make a tick on the tube. The wide slot is the rail-button line.",
+      "Slide the ring to the front of where the fins go and tick again.",
+      "Join each pair of ticks with a straight line (the line-and-square guide below, a door frame, or a piece of aluminium angle).",
+    ]));
+    out.append(printNotes(["Flat on the bed, no supports, 0.2 mm layers, 3 walls, 20% infill.", "If it's tight on the tube, sand the bore lightly; it should slide with a little friction."]));
+    out.append(h("div", "actions", button("Download STL", "btn primary", () => save(fileName(`${window.builder.rocketName()} - fin marking ring.stl`), G.stl(g.tris, "fin marking ring")))));
+    return { key: "mark-" + f.id, group: "tool", title: "Fin-line marking ring", sub: `${n} fins${rail ? " + rail" : ""} · ${L(2 * tube.outer_radius_mm)} tube`, preview: prev, el: out,
+      files: () => [{ name: `fin marking ring ${n} fins.stl`, data: G.stl(g.tris, "fin marking ring") }] };
+  }
+
+  // Line-and-square guide: draws the fin lines and holds each fin square while it dries.
+  function lineCard(f) {
+    const tube = vc(f.parent);
+    if (!tube || tube.type !== "BodyTube") return null;
+    const root = RB.rootOf ? RB.rootOf(f) : 100;
+    const length = Math.round(Math.min(BED - 30, Math.max(120, root + 60)));
+    const o = { tubeR: tube.outer_radius_mm, length };
+    const g = G.lineGuide(o), prev = G.lineGuide({ ...o, preview: true }).tris;
+    const out = toolCard(`Line-and-square guide: ${tube.name}`, `${L(length)} long, curved underneath to sit on the ${L(2 * tube.outer_radius_mm)} tube · one face exactly square to the tube · prints lying on that face`);
+    out.append(viewer(prev, "line and square guide"));
+    out.append(facts([["Length", L(length)], ["Fin root", L(root)], ["Square face", `${L(g.info.height)} tall`], ["Prints", "on its square face, no supports"]]));
+    out.append(whyBox(`A fin that leans even a few degrees off square pushes the rocket into a slow roll or a curve, and that costs apogee. The flat face of this guide stands straight out from the tube's centre, so a fin pressed against it is square.`,
+      `It also works as a ruler for the fin lines: its edge sits on the tube, so the pencil line stays straight and parallel to the rocket.`));
+    out.append(howTo("How to use it", [
+      "Mark the fin ticks with the marking ring first.",
+      "Lay the guide on the tube with its square face on the ticks and draw the line along that face.",
+      "Glue a fin on its line, then press the guide against the fin (square face to the fin) and tape the guide to the tube until the glue sets.",
+      "The little notch at the bottom corner keeps glue off the guide. Do one fin at a time, or print one guide per fin.",
+    ]));
+    out.append(printNotes(["Square face on the bed (it comes out flattest there), no supports, 0.2 mm layers, 3 walls, 15% infill.", `It is ${L(length)} long: check it fits your bed diagonally if your printer is smaller than 250 mm.`]));
+    out.append(h("div", "actions", button("Download STL", "btn primary", () => save(fileName(`${window.builder.rocketName()} - line and square guide.stl`), G.stl(g.tris, "line and square guide")))));
+    return { key: "line-" + f.id, group: "tool", title: "Line-and-square guide", sub: `${L(length)} · ${L(2 * tube.outer_radius_mm)} tube`, preview: prev, el: out,
+      files: () => [{ name: `line and square guide.stl`, data: G.stl(g.tris, "line and square guide") }] };
+  }
+
+  // Tube cutting guides: one collar per tube size on the rocket.
+  function cutCard() {
+    const tubes = W().parts().filter(p => p.type === "BodyTube" || (p.type === "InnerTube" && p.motor_mount));
+    const sizes = [...new Map(tubes.map(t => [Math.round(t.outer_radius_mm * 10), t])).values()].sort((a, b) => b.outer_radius_mm - a.outer_radius_mm);
+    if (!sizes.length) return null;
+    const models = sizes.map(t => ({ t, g: G.cutGuide({ tubeR: t.outer_radius_mm }), p: G.cutGuide({ tubeR: t.outer_radius_mm, preview: true }).tris }));
+    const out = toolCard("Tube cutting guides", `${models.length} collar${models.length === 1 ? "" : "s"}, one for each tube size on the rocket · slide on, cut along the flat end`);
+    out.append(viewer(models[0].p, "tube cutting guide"));
+    out.append(facts(models.map(m => [m.t.name, `bore ${L(m.g.info.bore)} · ${L(m.g.info.diameter)} across`])));
+    out.append(whyBox(`Tubes cut at a slant leave gaps at the joints and make the rocket bend. The flat end of this collar is square to the tube, so a knife run round it gives a square cut every time.`));
+    out.append(howTo("How to use it", [
+      "Measure and mark the length on the tube.",
+      "Slide the collar on with the wide band toward the part you keep, and line its flat end up with the mark.",
+      "Hold the collar and run a new hobby blade round the tube against the flat end, turning the tube; go round several times lightly rather than once hard.",
+      "Sand the cut end flat on sandpaper laid on a table.",
+    ]));
+    out.append(printNotes(["Wide band on the bed, no supports, 0.2 mm layers, 3 walls, 20% infill.", "The bore is 0.3 mm bigger than the tube so it slides; wrap a turn of tape round the tube if it's loose."]));
+    out.append(h("div", "actions", ...models.map((m, i) => button(`Download ${L(2 * m.t.outer_radius_mm)} STL`, i ? "btn" : "btn primary", () => save(fileName(`${window.builder.rocketName()} - cutting guide ${L(2 * m.t.outer_radius_mm)}.stl`), G.stl(m.g.tris, "tube cutting guide"))))));
+    return { key: "cut", group: "tool", title: "Tube cutting guides", sub: models.map(m => L(2 * m.t.outer_radius_mm)).join(", "), preview: models[0].p, el: out,
+      files: () => models.map(m => ({ name: `cutting guide ${L(2 * m.t.outer_radius_mm).replace(/[^\w.]+/g, " ").trim()}.stl`, data: G.stl(m.g.tris, "tube cutting guide") })) };
+  }
+
+  // CG balance stand, with where the rocket should balance.
+  function cgCard() {
+    const s = view().summary;
+    if (s.cp_mm == null || !s.length_mm) return null;
+    const g = G.cgStand(), prev = g.tris;
+    const D = s.reference_diameter_mm, minCg = s.cp_mm - D;      // CG must be at least 1 caliber ahead of the CP
+    const out = toolCard("CG balance stand", `A narrow ridge to balance the finished rocket on · ${size3(g.tris)} · prints on its side`);
+    out.append(viewer(prev, "balance stand"));
+    out.append(facts([
+      ["Should balance at", `${L(s.cg_mm)} from the tip`],
+      ["Must balance ahead of", `${L(minCg)} from the tip`, s.cg_mm > minCg ? "bad" : ""],
+      ["CP (from this app)", `${L(s.cp_mm)} from the tip`],
+      ["Stability", `${fmt(s.stability_cal, 2)} cal`, s.stability_cal < 1 ? "bad" : "good"],
+    ]));
+    out.append(whyBox(`The balance point is the rocket's centre of gravity (CG). It has to be at least one body width (1 caliber) ahead of the centre of pressure (CP), or the rocket won't fly straight. Checking it on the real rocket catches parts that weigh more than planned.`,
+      `For this design, ready to fly (motor, parachute, eggs and altimeter in), it should balance about ${L(s.cg_mm)} from the nose tip. If it balances behind ${L(minCg)}, it is unsafe: add nose weight in the weight bay until it balances ahead of that point.`));
+    out.append(howTo("How to use it", [
+      "Load the rocket exactly as it will fly: motor, wadding, parachute, eggs, altimeter.",
+      "Lay it across the ridge and slide it until it balances level.",
+      "Mark the balance point and measure from the nose tip.",
+      `Compare with ${L(s.cg_mm)}. Within about ${L(6)} is fine; if it balances behind ${L(minCg)}, add nose weight before it flies.`,
+    ]));
+    out.append(printNotes(["On its side (the flat triangle face down), no supports, 0.2 mm layers, 3 walls, 15% infill.", "Stand it on a flat table; hold the rocket lightly so it doesn't roll off the ridge."]));
+    out.append(h("div", "actions", button("Download STL", "btn primary", () => save(fileName(`${window.builder.rocketName()} - CG balance stand.stl`), G.stl(g.tris, "CG balance stand")))));
+    return { key: "cg", group: "tool", title: "CG balance stand", sub: `balance at ${L(s.cg_mm)}`, preview: prev, el: out,
+      files: () => [{ name: "CG balance stand.stl", data: G.stl(g.tris, "CG balance stand") }] };
   }
 
   function printNotes(lines) {
@@ -407,10 +517,20 @@
   try { for (const k of JSON.parse(localStorage.getItem("athens-print-skip") || "[]")) skip.add(k); } catch {}
   const saveSkip = () => { try { localStorage.setItem("athens-print-skip", JSON.stringify([...skip])); } catch {} };
   const chosen = () => built.filter(x => !skip.has(x.key));
+  const GROUPS = [["part", "Rocket parts", "These fly on the rocket."], ["tool", "Tools for building", "Shop helpers: they make the rocket straight and square, and stay on the bench."]];
   function picker() {
+    const wrap = h("div", "");
+    for (const [g, title, note] of GROUPS) {
+      const items = built.filter(x => (x.group || "part") === g);
+      if (!items.length) continue;
+      wrap.append(h("h3", "picker-head", title), h("p", "note", note), tiles(items));
+    }
+    return wrap;
+  }
+  function tiles(items) {
     const grid = h("div", "picker"); grid.setAttribute("role", "list");
-    for (const x of built) {
-      const tile = h("div", "tile" + (x.key === selKey ? " on" : "") + (skip.has(x.key) ? " off" : "")); tile.setAttribute("role", "listitem");
+    for (const x of items) {
+      const tile = h("div", "tile" + (x.key === selKey ? " on" : "") + (skip.has(x.key) ? " off" : "")); tile.setAttribute("role", "listitem"); tile.dataset.key = x.key;
       const open = h("button", "tile-open"); open.type = "button"; open.setAttribute("aria-pressed", String(x.key === selKey));
       open.append(thumb(x.preview), h("span", "tile-name", x.title), h("span", "tile-sub", x.sub));
       open.addEventListener("click", () => { selKey = x.key; showSelected(); });
@@ -428,7 +548,7 @@
     $("print-all").textContent = n === built.length ? `Download all ${n} parts (ZIP of STLs)` : `Download ${n} selected part${n === 1 ? "" : "s"} (ZIP of STLs)`;
   }
   function showSelected() {
-    document.querySelectorAll("#print-picker .tile").forEach((t, i) => { const on = built[i] && built[i].key === selKey; t.classList.toggle("on", on); t.querySelector(".tile-open").setAttribute("aria-pressed", String(on)); });
+    document.querySelectorAll("#print-picker .tile").forEach((t) => { const on = t.dataset.key === selKey; t.classList.toggle("on", on); t.querySelector(".tile-open").setAttribute("aria-pressed", String(on)); });
     const x = built.find(b => b.key === selKey);
     $("print-list").replaceChildren(...(x ? [x.el] : []));
     // canvases are sized on first paint; redraw now that the card is in the page
@@ -442,7 +562,9 @@
     const nose = parts.find(p => p.type === "NoseCone" && !p.flipped);
     if (nose) built.push(...noseCard(nose));
     for (const t of parts.filter(p => p.type === "Transition")) built.push(transCard(t));
-    for (const f of parts.filter(isFins)) { const g = guideCard(f); if (g) built.push(g); }
+    // tools for building: marking ring and line guide for each fin set, alignment guide, cutting guides, CG stand
+    for (const f of parts.filter(isFins)) for (const mk of [markCard, lineCard, guideCard]) { const g = mk(f); if (g) built.push(g); }
+    for (const mk of [cutCard, cgCard]) { const g = mk(); if (g) built.push(g); }
     if (!built.some(x => x.key === selKey)) selKey = built.length ? built[0].key : null;
     $("print-picker").replaceChildren(...(built.length ? [picker()] : [h("p", "note", "Nothing to print yet. Add a nose cone, transitions or fins on the Build tab (or start from the team rocket).")]));
     showSelected();
