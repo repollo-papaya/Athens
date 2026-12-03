@@ -3,21 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ARC Rocket Design Optimizer</title>
+<title>Athens Rocket Designer</title>
+<meta name="description" content="Design, check, build and fly an American Rocketry Challenge rocket, step by step. Made for first-time rocketeers.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
-  /* Layout: one narrow column, a flight-card header with the key numbers, then a link block to the PDF and its contents. */
+  /* Home: a friendly start page. A hero with the two ways in, the five steps from idea to launch,
+     the words beginners meet, the contest targets, then the team's project notes folded away. */
   :root {
-    --bg: #f5f7f9;
-    --surface: #ffffff;
-    --fg: #16202a;
-    --muted: #5a6875;
-    --line: #d9e0e6;
-    --accent: #c2410c;
-    --accent-fg: #ffffff;
+    --bg: #f5f7f9; --surface: #ffffff; --fg: #16202a; --muted: #5a6875; --line: #d9e0e6; --soft: #eef2f5;
+    --accent: #c2410c; --accent-fg: #ffffff; --accent-soft: #fdeee6;
     --ok-bg: #e7f5ec; --ok-line: #b6e0c4; --ok-fg: #1d6b3a;
     --warn-bg: #fdf3e2; --warn-line: #f0d3a0; --warn-fg: #8a5a0b;
     --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
@@ -27,303 +24,237 @@
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --bg: #0f151b; --surface: #17202a; --fg: #e6edf3; --muted: #94a3b1;
-      --line: #2a3642; --accent: #fb7a3c; --accent-fg: #1a0d05; --ok-bg: #12291c; --ok-line: #24573a; --ok-fg: #8fd9a8; --warn-bg: #2c2110; --warn-line: #5c4216; --warn-fg: #f2c879; color-scheme: dark;
+      --bg: #0f151b; --surface: #17202a; --fg: #e6edf3; --muted: #94a3b1; --line: #2a3642; --soft: #1d2833;
+      --accent: #fb7a3c; --accent-fg: #1a0d05; --accent-soft: #2e1b10;
+      --ok-bg: #12291c; --ok-line: #24573a; --ok-fg: #8fd9a8; --warn-bg: #2c2110; --warn-line: #5c4216; --warn-fg: #f2c879; color-scheme: dark;
     }
   }
   :root[data-theme="dark"] {
-    --bg: #0f151b; --surface: #17202a; --fg: #e6edf3; --muted: #94a3b1;
-    --line: #2a3642; --accent: #fb7a3c; --accent-fg: #1a0d05; --ok-bg: #12291c; --ok-line: #24573a; --ok-fg: #8fd9a8; --warn-bg: #2c2110; --warn-line: #5c4216; --warn-fg: #f2c879; color-scheme: dark;
+    --bg: #0f151b; --surface: #17202a; --fg: #e6edf3; --muted: #94a3b1; --line: #2a3642; --soft: #1d2833;
+    --accent: #fb7a3c; --accent-fg: #1a0d05; --accent-soft: #2e1b10;
+    --ok-bg: #12291c; --ok-line: #24573a; --ok-fg: #8fd9a8; --warn-bg: #2c2110; --warn-line: #5c4216; --warn-fg: #f2c879; color-scheme: dark;
   }
   * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--fg);
-    font: 16px/1.6 var(--font-body);
-    padding-left: max(16px, env(safe-area-inset-left, 0px));
-    padding-right: max(16px, env(safe-area-inset-right, 0px));
-  }
-  main {
-    max-width: 44rem;
-    margin: 0 auto;
-    padding-block: 3.5rem 4rem;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2.5rem;
-  }
-  main > * { min-width: 0; }
-  .eyebrow {
-    font: 500 0.75rem/1 var(--font-mono);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--muted);
-    margin: 0 0 0.75rem;
-  }
-  h1 {
-    font: 700 clamp(2rem, 6vw, 2.75rem)/1.1 var(--font-display);
-    letter-spacing: -0.01em;
-    margin: 0 0 1rem;
-    text-wrap: balance;
-  }
-  h2 {
-    font: 700 1.125rem/1.3 var(--font-display);
-    margin: 0 0 0.75rem;
-  }
-  p { margin: 0; max-width: 65ch; }
-  .lede { font-size: 1.125rem; color: var(--muted); }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 var(--font-body); }
+  .wrap { max-width: 76rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  a { color: var(--accent); }
+  a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  h1, h2, h3 { font-family: var(--font-display); margin: 0; }
+  p { margin: 0; }
 
-  .specs {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--surface);
-    overflow: hidden;
-  }
-  .spec {
-    padding: 1rem 1.125rem;
-    border-right: 1px solid var(--line);
-    min-width: 0;
-  }
-  .spec:last-child { border-right: 0; }
-  .spec dt {
-    font: 500 0.7rem/1.2 var(--font-mono);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--muted);
-  }
-  .spec dd {
-    margin: 0.35rem 0 0;
-    font: 500 1.375rem/1.2 var(--font-mono);
-    font-variant-numeric: tabular-nums;
-  }
-  @media (max-width: 560px) {
-    .spec { border-right: 0; border-bottom: 1px solid var(--line); }
-    .spec:last-child { border-bottom: 0; }
-  }
+  .appbar { border-bottom: 1px solid var(--line); background: var(--surface); }
+  .appbar .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 0.75rem; }
+  .brand { font: 700 1rem/1 var(--font-display); color: var(--fg); text-decoration: none; }
+  .appnav { display: flex; gap: 1.25rem; font-size: 0.875rem; }
+  .appnav a { color: var(--muted); text-decoration: none; }
+  .appnav a[aria-current="page"] { color: var(--fg); font-weight: 500; }
 
-  .doc {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem 1.5rem;
-    padding: 1.25rem 1.5rem;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-  }
-  .doc-meta { min-width: 0; }
-  .doc-title { font: 700 1.0625rem/1.3 var(--font-display); }
-  .doc-sub { font: 400 0.8125rem/1.4 var(--font-mono); color: var(--muted); margin-top: 0.25rem; }
-  .doc-sub a { color: var(--accent); }
-  .btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.7rem 1.1rem;
-    border-radius: 4px;
-    background: var(--accent);
-    color: var(--accent-fg);
-    font: 500 0.9375rem/1 var(--font-body);
-    text-decoration: none;
-    white-space: nowrap;
-  }
+  main.wrap { padding-block: 2.5rem 4rem; display: grid; gap: 3.5rem; }
+  main.wrap > * { min-width: 0; }
+  .eyebrow { font: 500 0.75rem/1 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.75rem; }
+  .section-head { display: grid; gap: 0.35rem; margin-bottom: 1.25rem; }
+  .section-head h2 { font-size: 1.5rem; line-height: 1.2; }
+  .section-head p { color: var(--muted); max-width: 60ch; }
+
+  /* hero */
+  .hero { display: grid; gap: 2rem; align-items: center; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 900px) { .hero { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 3rem; } }
+  .hero h1 { font-size: clamp(2rem, 4.2vw, 3.1rem); line-height: 1.08; letter-spacing: -0.015em; text-wrap: balance; margin-bottom: 1rem; }
+  .lede { font-size: 1.125rem; color: var(--muted); max-width: 52ch; }
+  .btns { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.5rem; }
+  .btn { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.8rem 1.2rem; border-radius: 6px; background: var(--accent); color: var(--accent-fg);
+    font: 600 0.9375rem/1 var(--font-body); text-decoration: none; white-space: nowrap; border: 1px solid var(--accent); }
   .btn:hover { filter: brightness(1.08); }
-  .btn.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
-  .btns { display: flex; flex-wrap: wrap; gap: 0.5rem; min-width: 0; }
-  .btn:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .btn.secondary { background: transparent; color: var(--accent); }
+  .first-time { margin-top: 1rem; font-size: 0.875rem; color: var(--muted); }
 
-  .formula {
-    font: 400 0.9375rem/1.5 var(--font-mono);
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    padding: 0.875rem 1rem;
-    overflow-x: auto;
-    margin: 0.75rem 0 0;
-    white-space: pre;
-  }
+  .targets { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem 1.4rem; display: grid; gap: 1rem; }
+  .targets h2 { font-size: 1rem; }
+  .targets dl { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+  .targets dl div { background: var(--soft); border-radius: 8px; padding: 0.75rem 0.85rem; min-width: 0; }
+  .targets dt { font: 500 0.6875rem/1.2 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  .targets dd { margin: 0.3rem 0 0; font: 500 1.375rem/1.15 var(--font-mono); }
+  .targets dd small { display: block; font: 400 0.75rem/1.35 var(--font-body); color: var(--muted); margin-top: 0.2rem; }
+  .targets .fine { font-size: 0.8125rem; color: var(--muted); }
 
-  ol.toc {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    display: grid;
-    gap: 0;
-    border-top: 1px solid var(--line);
-  }
-  ol.toc li {
-    display: grid;
-    grid-template-columns: 2rem 1fr;
-    gap: 0.75rem;
-    padding: 0.6rem 0;
-    border-bottom: 1px solid var(--line);
-  }
-  ol.toc .n { font: 400 0.8125rem/1.6 var(--font-mono); color: var(--muted); font-variant-numeric: tabular-nums; }
-  ol.toc .t { min-width: 0; }
-  ol.toc .d { display: block; color: var(--muted); font-size: 0.875rem; }
+  /* steps */
+  .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.9rem; grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr)); counter-reset: step; }
+  .step { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 1.1rem 1.15rem 1.15rem; display: flex; flex-direction: column; gap: 0.5rem; }
+  .step .where { margin-top: auto; }
+  .step .num { width: 2rem; height: 2rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font: 700 0.95rem/1 var(--font-display); }
+  .step h3 { font-size: 1.0625rem; }
+  .step p { font-size: 0.875rem; color: var(--muted); }
+  .step .where { font: 500 0.75rem/1.3 var(--font-mono); color: var(--muted); }
+  .step a.go { font-weight: 600; font-size: 0.875rem; text-decoration: none; margin-top: 0.25rem; }
+  .step a.go:hover { text-decoration: underline; }
 
-  .status-note { color: var(--muted); margin-bottom: 0.75rem; }
-  ul.status {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    border-top: 1px solid var(--line);
-  }
-  ul.status li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.25rem 1rem;
-    padding: 0.6rem 0;
-    border-bottom: 1px solid var(--line);
-  }
+  /* glossary */
+  .gloss { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); margin: 0; }
+  .gloss div { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 0.85rem 1rem; min-width: 0; }
+  .gloss dt { font: 700 0.9375rem/1.3 var(--font-display); }
+  .gloss dt span { font: 400 0.75rem var(--font-mono); color: var(--muted); margin-left: 0.35rem; }
+  .gloss dd { margin: 0.3rem 0 0; font-size: 0.875rem; color: var(--muted); line-height: 1.5; }
+
+  /* tips */
+  .two { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 900px) { .two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 1.15rem 1.3rem; display: grid; gap: 0.6rem; align-content: start; }
+  .panel h3 { font-size: 1.0625rem; }
+  .panel ul { margin: 0; padding-left: 1.15rem; display: grid; gap: 0.35rem; font-size: 0.9375rem; }
+  .formula { font: 400 0.9375rem/1.5 var(--font-mono); background: var(--soft); border-radius: 8px; padding: 0.75rem 0.9rem; overflow-x: auto; white-space: pre; }
+
+  /* team notes */
+  details.team { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+  details.team > summary { cursor: pointer; padding: 1rem 1.3rem; font: 700 1.0625rem/1.3 var(--font-display); list-style-position: inside; }
+  details.team > summary small { font: 400 0.8125rem var(--font-body); color: var(--muted); margin-left: 0.5rem; }
+  .team-body { padding: 0 1.3rem 1.3rem; display: grid; gap: 1.75rem; }
+  .team-body h3 { font-size: 1rem; margin-bottom: 0.5rem; }
+  ul.status { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+  ul.status li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 1rem; padding: 0.6rem 0; border-bottom: 1px solid var(--line); }
   ul.status .t { min-width: 0; flex: 1 1 18rem; }
-  ul.status a { color: var(--accent); }
   ul.status .d { display: block; color: var(--muted); font-size: 0.875rem; }
-  .pill {
-    font: 500 0.7rem/1 var(--font-mono);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    padding: 0.35rem 0.55rem;
-    border-radius: 999px;
-    border: 1px solid var(--line);
-    color: var(--muted);
-    white-space: nowrap;
-  }
+  .pill { font: 500 0.7rem/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; padding: 0.35rem 0.55rem; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
   .pill.done { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok-fg); }
   .pill.open { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-fg); }
-
-  .stack {
-    margin: 0;
-    display: grid;
-    grid-template-columns: minmax(7rem, 10rem) 1fr;
-    border-top: 1px solid var(--line);
-  }
-  .stack dt, .stack dd {
-    margin: 0;
-    padding: 0.6rem 0;
-    border-bottom: 1px solid var(--line);
-    min-width: 0;
-  }
-  .stack dt {
-    font: 500 0.75rem/1.6 var(--font-mono);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--muted);
-    padding-right: 1rem;
-  }
+  .stack { margin: 0; display: grid; grid-template-columns: minmax(7rem, 10rem) 1fr; border-top: 1px solid var(--line); }
+  .stack dt, .stack dd { margin: 0; padding: 0.55rem 0; border-bottom: 1px solid var(--line); min-width: 0; }
+  .stack dt { font: 500 0.75rem/1.6 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); padding-right: 1rem; }
   .stack dd .d { display: block; color: var(--muted); font-size: 0.875rem; }
-  @media (max-width: 480px) {
-    .stack { grid-template-columns: 1fr; }
-    .stack dt { border-bottom: 0; padding-bottom: 0; }
-    .stack dd { padding-top: 0.15rem; }
-  }
-
+  @media (max-width: 480px) { .stack { grid-template-columns: 1fr; } .stack dt { border-bottom: 0; padding-bottom: 0; } .stack dd { padding-top: 0.15rem; } }
   footer { font-size: 0.8125rem; color: var(--muted); }
 </style>
 </head>
 <body>
-<main>
-  <header>
-    <p class="eyebrow">Athens &middot; Design document &middot; Revised Nov 27, 2026</p>
-    <h1>ARC Rocket Design Optimizer</h1>
-    <p class="lede">A planned web app that runs hundreds of OpenRocket simulations for a set of launch conditions, ranks designs by expected competition score, and returns the top few with a robustness estimate.</p>
-  </header>
+<header class="appbar">
+  <div class="wrap">
+    <a class="brand" href="./">Athens Rocket Designer</a>
+    <nav class="appnav" aria-label="App"><a href="./" aria-current="page">Home</a><a href="app/">Conditions</a><a href="app/design.html">Design</a></nav>
+  </div>
+</header>
 
-  <dl class="specs" aria-label="2027 ARC targets">
-    <div class="spec"><dt>Qualifying apogee</dt><dd>800 ft</dd></div>
-    <div class="spec"><dt>Finals apogee</dt><dd>775&ndash;825 ft</dd></div>
-    <div class="spec"><dt>Duration window</dt><dd>37&ndash;40 s</dd></div>
-    <div class="spec"><dt>Payload</dt><dd>2 eggs</dd></div>
-  </dl>
-
-  <section class="doc" aria-label="Open the app">
-    <div class="doc-meta">
-      <div class="doc-title">Open the app</div>
-      <div class="doc-sub">Step 1 &middot; Enter launch conditions</div>
+<main class="wrap">
+  <section class="hero">
+    <div>
+      <p class="eyebrow">American Rocketry Challenge 2027</p>
+      <h1>Design a rocket that carries two eggs to 800&nbsp;feet, even if it&rsquo;s your first.</h1>
+      <p class="lede">Athens builds and checks your rocket with OpenRocket, then gives you the wood parts to laser-cut, the parts and tools to 3D-print, and a build guide for every step to launch day.</p>
+      <div class="btns">
+        <a class="btn" href="app/design.html#auto">Design one for me &rarr;</a>
+        <a class="btn secondary" href="app/design.html#build">Build my own</a>
+      </div>
+      <p class="first-time">First time? Start with <a href="app/design.html#team">the team rocket</a>: it already passes every rule. Change one thing at a time and watch the numbers.</p>
     </div>
-    <div class="btns">
-      <a class="btn" href="app/">Launch conditions &rarr;</a>
-      <a class="btn secondary" href="app/design.html">Rocket design &rarr;</a>
+    <aside class="targets" aria-label="2027 contest targets">
+      <h2>What the rocket has to do</h2>
+      <dl>
+        <div><dt>Height</dt><dd>800 ft<small>Qualifying flights; finals 775&ndash;825 ft</small></dd></div>
+        <div><dt>Flight time</dt><dd>37&ndash;40 s<small>Launch to landing</small></dd></div>
+        <div><dt>Payload</dt><dd>2 eggs<small>Back unbroken, or the flight doesn&rsquo;t count</small></dd></div>
+        <div><dt>Liftoff</dt><dd>&le; 650 g<small>With the motor in</small></dd></div>
+      </dl>
+      <p class="fine">Score = feet off the target + 4 &times; seconds outside the time window. Lower is better.</p>
+    </aside>
+  </section>
+
+  <section aria-labelledby="steps-h">
+    <div class="section-head">
+      <p class="eyebrow">How it works</p>
+      <h2 id="steps-h">Five steps from idea to launch</h2>
+      <p>Each step is a page or a tab in the app. Your rocket carries over from one to the next, so you can go back and change anything.</p>
     </div>
-  </section>
-
-  <section class="doc" aria-label="Design document">
-    <div class="doc-meta">
-      <div class="doc-title">Read the design document</div>
-      <div class="doc-sub">PDF &middot; 14 pages &middot; 162 KB &middot; <a href="https://github.com/repollo-papaya/Athens/blob/main/docs/design-document.md">Markdown source</a></div>
-    </div>
-    <a class="btn" href="ARC%20Rocket%20Design%20Optimizer%20Design%20Document.pdf" target="_blank" rel="noopener">Open PDF &rarr;</a>
-  </section>
-
-  <section>
-    <h2>Scoring the optimizer minimizes</h2>
-    <p>Lower is better. The formula comes from past seasons and still has to be confirmed against the 2027 rules.</p>
-    <div class="formula">S = |h &minus; h_target| + 4&middot;d     d = max(0, 37 &minus; t, t &minus; 40)</div>
-  </section>
-
-  <section>
-    <h2>Current status</h2>
-    <p class="status-note">Design phase. The design document is written; no code has been built yet. Steps follow the document&rsquo;s build plan, in order.</p>
-    <ul class="status">
-      <li><span class="t">Design document<span class="d">Architecture, data contracts, scoring, risks and build plan.</span></span><span class="pill done">Done</span></li>
-      <li><span class="t">Project home page<span class="d">This page, served from the repository root.</span></span><span class="pill done">Done</span></li>
-      <li><span class="t"><a href="firebase-test.html">Firestore connection test</a><span class="d">Project athens-2509f. Anonymous sign-in, then write, read and delete one temporary document. Security rules verified.</span></span><span class="pill done">Done</span></li>
-      <li><span class="t"><a href="app/">Launch conditions page</a><span class="d">First page of the app. Saves elevation, wind speed, humidity and air temperature to Firestore and reads them back. Rules verified.</span></span><span class="pill done">Done</span></li>
-      <li><span class="t">Validate the simulator<span class="d">Checked against 38 real flights: apogee within 1% on average (&plusmn;38&nbsp;ft per flight). Calibrated parachute drag to 0.70 of the design&rsquo;s, so duration matches on average. Waiting on the team to confirm launch-site elevation and motor.</span></span><span class="pill open">Confirm inputs</span></li>
-      <li><span class="t">Single-simulation script<span class="d"><code>sim/simulate.py</code> flies <code>rockets/ederance.ork</code> under the app&rsquo;s launch conditions, with every simulation setting set from inputs. Today: 784&nbsp;ft, 56&nbsp;s, score 80. <code>sim/components.py</code> checks the parts list against OpenRocket&rsquo;s catalogue.</span></span><span class="pill done">Done</span></li>
-      <li><span class="t">Motor for 2027<span class="d">F39T is withdrawn. All 24 approved 29&nbsp;mm motors studied: <strong>Cesaroni F59WT-12A</strong> recommended (passes every check, lowest expected score, &plusmn;28&nbsp;ft spread).</span></span><span class="pill open">Team to confirm</span></li>
-      <li><span class="t"><a href="app/design.html">Rocket builder</a><span class="d">Build a rocket from a blank page like OpenRocket: "Add new component" buttons for nose cones, body tubes, transitions, trapezoidal and elliptical fins, rail buttons, launch lugs, inner tubes, couplers, rings, bulkheads, engine blocks, parachutes, shock cord and masses, plus the team's own parts (ARC foam nose, BT-80, BT-70, transition, 29&nbsp;mm mount, balsa fins, eggs, altimeter, chutes). Drag any part to move it or drop it in another tube; tap to edit any size, shape, material or weight; undo/redo; autosaved. Weight, CG and stability match OpenRocket live; OpenRocket builds the same rocket from the part list to simulate it.</span></span><span class="pill done">Done</span></li>
-      <li><span class="t"><a href="app/design.html">Automatic design</a><span class="d">The Auto tab designs rockets on its own from the team's parts with one motor for every design (the best one it finds, or one picked from a filterable list): tries different fin shapes and tube lengths, sizes 1/16&nbsp;in balsa fins, tunes nose ballast, parachute and delay in OpenRocket until each design hits the target apogee inside 37&ndash;40&nbsp;s, checks wind steadiness, and ranks them. Designs open in the builder or save to the team's designs, where anyone can rename or delete them.</span></span><span class="pill done">Done</span></li>
-      <li><span class="t"><a href="app/design.html">Wood parts</a><span class="d">The Wood tab draws the fins, centering rings, bulkheads and motor mount with their dimensions, explains why the design is the best of the alternatives (each sized for the same stability), offers changes that apply to the rocket straight away (fin shapes, stock thickness, through-the-wall tabs, fitting rings and mount), and downloads DXF files for a laser cutter.</span></span><span class="pill done">Done</span></li>
-      <li><span class="t"><a href="app/design.html">3D-printed parts</a><span class="d">The 3D print tab suggests parts worth printing for the rocket on the Build tab: a nose cone with a screw-in ballast bay, transitions (including the second one a big-tube-on-the-bottom design needs) and fin alignment guides. It explains why, checks each on the rocket, puts it on with one tap, and downloads STL files ready for the slicer.</span></span><span class="pill done">Done</span></li>
-      <li><span class="t">Worker and Firestore<span class="d"><code>sim/worker.py</code> runs the app&rsquo;s simulation requests with OpenRocket and writes results back. Rules written; waiting on publishing them and registering a worker.</span></span><span class="pill open">Ready to connect</span></li>
-      <li><span class="t">Web app<span class="d">Sign-in, conditions form, live job status and results.</span></span><span class="pill">Not started</span></li>
-      <li><span class="t">Flight logging, calibration and weather pre-fill<span class="d">First calibration fitted from the 2025 flight log. Flight logging in the app and weather pre-fill not started.</span></span><span class="pill open">Started</span></li>
-      <li><span class="t">AI conditions parser<span class="d">Added last, once the form and schema are stable.</span></span><span class="pill">Not started</span></li>
-      <li><span class="t">Open questions for the team<span class="d">Validation tolerance, approved motors, 2027 score formula, where the parse function runs, who owns the accounts, first flight to reproduce.</span></span><span class="pill open">6 open</span></li>
-    </ul>
-  </section>
-
-  <section>
-    <h2>Tech stack</h2>
-    <dl class="stack">
-      <dt>Web app</dt><dd>Static site on GitHub Pages<span class="d">Conditions form, job status and results; no server to run.</span></dd>
-      <dt>Sign-in</dt><dd>Firebase Auth with Google<span class="d">Allowlisted team accounts only.</span></dd>
-      <dt>Data</dt><dd>Cloud Firestore<span class="d">Collections: jobs, rockets, flights, results, calibration. The only link between web app and worker.</span></dd>
-      <dt>Worker</dt><dd>Python process on a rented VM or a laptop<span class="d">Polls Firestore for jobs; no inbound ports.</span></dd>
-      <dt>Simulator</dt><dd>OpenRocket 24.12 (Java), driven by orlab<span class="d">Packaged with the optimizer in one container. RocketSim kept as a cross-check.</span></dd>
-      <dt>Optimizer</dt><dd>Grid or random sweep, Bayesian optimization or CMA-ES, Monte Carlo<span class="d">Seeded and time-budgeted so results are reproducible.</span></dd>
-      <dt>AI parsing</dt><dd>Claude API, called from a parse function<span class="d">Cloud Function or worker job, still undecided. API key never reaches the browser.</span></dd>
-      <dt>Weather</dt><dd>Free forecast API, called from the browser<span class="d">Pre-fills the conditions form; always editable.</span></dd>
-      <dt>Uploads</dt><dd>Altimeter CSVs parsed in the browser<span class="d">Stored as numbers; no file storage in version 1.</span></dd>
-    </dl>
-  </section>
-
-  <section>
-    <h2>What&rsquo;s in the document</h2>
-    <ol class="toc">
-      <li><span class="n">01</span><span class="t">Purpose and goals<span class="d">Replace the manual RocketSim loop; success measures for the team to set.</span></span></li>
-      <li><span class="n">02</span><span class="t">Scope and non-goals<span class="d">Single-stage egg-lofters only; no safety certification.</span></span></li>
-      <li><span class="n">03</span><span class="t">Users and key flows<span class="d">Sign in, add a rocket, describe conditions, read ranked results, log flights.</span></span></li>
-      <li><span class="n">04</span><span class="t">System architecture<span class="d">GitHub Pages web app, Firestore, a polling Python worker, a Claude parse function.</span></span></li>
-      <li><span class="n">05</span><span class="t">Categories of information<span class="d">Rules, launch conditions, fixed rocket, variants and run settings, and where each is stored. New in this revision.</span></span></li>
-      <li><span class="n">06</span><span class="t">Data contracts<span class="d">Versioned JSON for rules, rocket versions, job requests and results.</span></span></li>
-      <li><span class="n">07</span><span class="t">Simulation engine and calibration<span class="d">OpenRocket via orlab; correction factors fit from logged flights.</span></span></li>
-      <li><span class="n">08</span><span class="t">Optimizer and scoring<span class="d">Coarse sweep, refinement, then a Monte Carlo robustness check.</span></span></li>
-      <li><span class="n">09</span><span class="t">AI input mapping<span class="d">Free text to a confirmed conditions form, never to code.</span></span></li>
-      <li><span class="n">10</span><span class="t">Web app, worker, and deployment<span class="d">Job states, cost, and offline design cards for the field.</span></span></li>
-      <li><span class="n">11</span><span class="t">Security and cost controls</span></li>
-      <li><span class="n">12</span><span class="t">Limitations and risks</span></li>
-      <li><span class="n">13</span><span class="t">Build plan and open questions</span></li>
+    <ol class="steps">
+      <li class="step"><span class="num">1</span><h3>Tell it the weather</h3><p>Field height, wind, temperature and humidity. Thin, warm air lets a rocket fly higher; wind makes it drift.</p><span class="where">Conditions page</span><a class="go" href="app/">Enter conditions &rarr;</a></li>
+      <li class="step"><span class="num">2</span><h3>Design the rocket</h3><p>Let Athens design one from the team&rsquo;s parts, or build your own by adding a nose, tubes, fins and a parachute.</p><span class="where">Design &middot; Auto or Build tab</span><a class="go" href="app/design.html#auto">Design it &rarr;</a></li>
+      <li class="step"><span class="num">3</span><h3>Check it flies</h3><p>Pick a motor, check the contest rules, and simulate in OpenRocket for the height and flight time.</p><span class="where">Design &middot; Fly tab</span><a class="go" href="app/design.html#fly">Check and simulate &rarr;</a></li>
+      <li class="step"><span class="num">4</span><h3>Make the parts</h3><p>Download fins, rings and bulkheads for the laser cutter, and a nose cone, transitions and shop tools for the 3D printer.</p><span class="where">Design &middot; Wood and 3D print tabs</span><a class="go" href="app/design.html#wood">Get the parts &rarr;</a></li>
+      <li class="step"><span class="num">5</span><h3>Build and launch</h3><p>A shopping list, step-by-step build instructions and a launch-day checklist made for your rocket.</p><span class="where">Design &middot; Guide tab</span><a class="go" href="app/design.html#guide">Open the guide &rarr;</a></li>
     </ol>
   </section>
 
-  <footer>Repository: repollo-papaya/Athens</footer>
+  <section aria-labelledby="words-h">
+    <div class="section-head">
+      <p class="eyebrow">New to rocketry?</p>
+      <h2 id="words-h">Words you&rsquo;ll see in the app</h2>
+      <p>You don&rsquo;t need to know these to start. Come back when one comes up.</p>
+    </div>
+    <dl class="gloss">
+      <div><dt>Apogee</dt><dd>The highest point of the flight. The contest scores how close it is to the target height.</dd></div>
+      <div><dt>CG <span>centre of gravity</span></dt><dd>The balance point. Lay the rocket on one finger: where it balances is the CG. Weight in the nose moves it forward.</dd></div>
+      <div><dt>CP <span>centre of pressure</span></dt><dd>Where the air pushes on the rocket. Bigger fins move it back.</dd></div>
+      <div><dt>Stability <span>calibers</span></dt><dd>How far the CG is ahead of the CP, counted in body widths. Aim for 1 to 2: under 1 is unsafe, over 3 turns into the wind.</dd></div>
+      <div><dt>Motor code <span>F59WT-12A</span></dt><dd>F is the power class, 59 the average push in newtons, WT the propellant, 12 the longest delay in seconds (A: adjustable).</dd></div>
+      <div><dt>Ejection delay</dt><dd>Seconds between the motor burning out and the charge that pushes the parachute out. Best set so it fires near apogee.</dd></div>
+      <div><dt>Nose weight <span>ballast</span></dt><dd>Lead shot or clay in the nose to move the CG forward (more stable) or to trim the height down to the target.</dd></div>
+      <div><dt>Motor mount</dt><dd>The small tube inside the rocket that holds the motor, centred by two or three centering rings.</dd></div>
+      <div><dt>Fin tabs</dt><dd>Parts of the fins that go through slots in the body tube and are glued to the motor mount. Much stronger than gluing fins to the outside.</dd></div>
+      <div><dt>Transition</dt><dd>A cone that joins a wider tube to a narrower one.</dd></div>
+      <div><dt>Rail buttons</dt><dd>Small knobs that slide in the launch rail to guide the rocket for the first few feet.</dd></div>
+      <div><dt>Recovery</dt><dd>Bringing the rocket and eggs down safely: parachute, shock cord, and wadding or a blanket that shields the chute from the hot ejection gas.</dd></div>
+      <div><dt>BT-80, BT-70</dt><dd>Standard body tube sizes: BT-80 is 2.6 in (66 mm) across, BT-70 is 2.22 in (56 mm). The rules require a BT-80 section.</dd></div>
+      <div><dt>Simulate</dt><dd>Fly the rocket in OpenRocket on a computer with your weather. Takes a few seconds and predicts height and flight time.</dd></div>
+    </dl>
+  </section>
+
+  <section class="two" aria-label="Tips">
+    <div class="panel">
+      <h3>Good habits that win flights</h3>
+      <ul>
+        <li>Weigh every part on a kitchen scale and type the real weight in: it changes the height more than anything else.</li>
+        <li>Change one thing at a time, then simulate again.</li>
+        <li>Keep stability between 1 and 2 calibers.</li>
+        <li>Log every flight with the weather. Real flights make the predictions better.</li>
+        <li>Check the CG on the real rocket before every launch (the 3D print tab has a balance stand).</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h3>How the score works</h3>
+      <p>Lower is better. <em>h</em> is the apogee in feet, <em>t</em> the flight time in seconds.</p>
+      <div class="formula">S = |h &minus; 800| + 4&middot;d
+d = max(0, 37 &minus; t, t &minus; 40)</div>
+      <p style="font-size:0.875rem;color:var(--muted)">So 10 ft too high costs 10 points, and landing 2 s too early costs 8. The formula is from past seasons; check it against the 2027 rules.</p>
+    </div>
+  </section>
+
+  <details class="team">
+    <summary>For the team: project notes <small>status, design document, how it&rsquo;s built</small></summary>
+    <div class="team-body">
+      <div>
+        <h3>Design document</h3>
+        <div class="btns" style="margin-top:0">
+          <a class="btn secondary" href="ARC%20Rocket%20Design%20Optimizer%20Design%20Document.pdf" target="_blank" rel="noopener">Open the PDF &rarr;</a>
+          <a class="btn secondary" href="https://github.com/repollo-papaya/Athens/blob/main/docs/design-document.md">Markdown source</a>
+        </div>
+      </div>
+      <div>
+        <h3>Status</h3>
+        <ul class="status">
+          <li><span class="t">Launch conditions page<span class="d">Saves elevation, wind, humidity and temperature to Firestore; runs a simulation for them.</span></span><span class="pill done">Done</span></li>
+          <li><span class="t">Simulator validated<span class="d">Checked against 38 real flights: apogee within 1% on average (&plusmn;38&nbsp;ft per flight). Parachute drag calibrated to 0.70 of the design value.</span></span><span class="pill done">Done</span></li>
+          <li><span class="t">Motor for 2027<span class="d">F39T withdrawn. All approved 24 and 29&nbsp;mm motors studied; Cesaroni F59WT-12A recommended.</span></span><span class="pill done">Done</span></li>
+          <li><span class="t">Rocket builder<span class="d">Build from a blank page or the team rocket, with live weight, CG, CP, stability and the 2027 rules check.</span></span><span class="pill done">Done</span></li>
+          <li><span class="t">Automatic design<span class="d">Designs rockets from the team&rsquo;s parts with one motor per run, compares big tube on top and on the bottom, sizes fin tabs and rail guides.</span></span><span class="pill done">Done</span></li>
+          <li><span class="t">Wood and 3D print<span class="d">DXF files for the laser cutter; STL files for a weight-bay nose, transitions and shop tools.</span></span><span class="pill done">Done</span></li>
+          <li><span class="t">Build guide<span class="d">Shopping list, build steps and launch-day checklist for the rocket on screen.</span></span><span class="pill done">Done</span></li>
+          <li><span class="t">Worker and Firestore rules<span class="d"><code>sim/worker.py</code> runs simulation requests with OpenRocket. It runs only while someone starts it; the rules still need publishing.</span></span><span class="pill open">In progress</span></li>
+          <li><span class="t">Flight logging and weather pre-fill<span class="d">First calibration fitted from the 2025 flight log; logging in the app not started.</span></span><span class="pill">Not started</span></li>
+          <li><span class="t">AI assistant<span class="d">Removed for now; to come back later.</span></span><span class="pill">Later</span></li>
+        </ul>
+      </div>
+      <div>
+        <h3>How it&rsquo;s built</h3>
+        <dl class="stack">
+          <dt>Web app</dt><dd>Static site on GitHub Pages<span class="d">No server to run; works on a computer and a phone.</span></dd>
+          <dt>Data</dt><dd>Cloud Firestore<span class="d">Launch conditions, saved designs and simulation jobs. The only link between the web app and the worker.</span></dd>
+          <dt>Worker</dt><dd>Python on a laptop or a VM<span class="d">Polls Firestore for jobs; no inbound ports.</span></dd>
+          <dt>Simulator</dt><dd>OpenRocket 24.12 (Java)<span class="d">Calibrated with the team&rsquo;s logged flights.</span></dd>
+          <dt>Parts</dt><dd>DXF and STL made in the browser<span class="d">No uploads; files are drawn from the rocket on screen.</span></dd>
+        </dl>
+      </div>
+      <p><a href="firebase-test.html">Firestore connection test</a></p>
+    </div>
+  </details>
+
+  <footer>Athens &middot; repollo-papaya/Athens &middot; Built for first-time rocketeers in the American Rocketry Challenge.</footer>
 </main>
 </body>
 </html>

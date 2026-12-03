@@ -1031,10 +1031,11 @@
   function openTab(which) {
     for (const t of TABS) { $("tab-" + t).setAttribute("aria-selected", String(t === which)); $("pane-" + t).hidden = t !== which; }
     if (which === "build") draw();
-    if (which === "wood" || which === "print") dispatchEvent(new CustomEvent("builder-updated"));
+    if (which === "wood" || which === "print" || which === "guide") dispatchEvent(new CustomEvent("builder-updated"));
+    try { history.replaceState(null, "", "#" + which); } catch {}
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
-  const TABS = ["build", "fly", "auto", "wood", "print"];
+  const TABS = ["build", "fly", "auto", "wood", "print", "guide"];
   for (const t of TABS) $("tab-" + t).addEventListener("click", () => openTab(t));
   document.querySelectorAll("[data-zoom]").forEach(b => b.addEventListener("click", () => {
     zoom = Number(b.dataset.zoom); document.querySelectorAll("[data-zoom]").forEach(x => x.setAttribute("aria-pressed", String(x === b))); draw(); }));
@@ -1105,7 +1106,7 @@
       parts: () => parts, view: () => view, byId, motor: () => motorEntry(), commit, select(id) { selected = id; },
       trial(mutate) { const t = JSON.parse(JSON.stringify(parts)); mutate(t); return RB.analyze({ components: t, motor: motorEntry(), delay_s: delay, liftoff_mass_g: liftoff }); },
       fields(c) { const v = view.components.find(x => x.id === c.id); return fieldsFor(c, v).map(f => fieldEl(f, c, v)); },
-      len, toUnits, unit: () => U(), fmt, TYPE,
+      len, toUnits, unit: () => U(), fmt, TYPE, delay: () => delay,
     },
     renameLinked(n) { const clean = link.id && link.sig === saveSig(); rocketName = n; if (clean) link.sig = saveSig(); save(); update(); },
     unlink() { link = { id: null, own: false, sig: null }; save(); update(); },
@@ -1120,6 +1121,10 @@
     try { saved = localStorage.getItem("athens-builder-v2"); } catch {}
     if (saved) { try { restore(saved); } catch { parts = []; } }
     buildPalette(); fillMotors(); update();
+    // links from the home page: #auto, #fly, #wood, #print, #guide open that tab; #team opens the team rocket
+    const hash = location.hash.slice(1);
+    if (hash === "team") { if (!parts.length || confirm("Open the team rocket? The rocket on screen is replaced (you can undo).")) loadTemplate("team29"); openTab("build"); }
+    else if (TABS.includes(hash) && hash !== "build") openTab(hash);
     dispatchEvent(new CustomEvent("builder-ready"));
   }).catch(err => { $("target").textContent = "Could not load the motor list or parts: " + err.message; });
 })();

@@ -106,6 +106,36 @@
   .view3d-canvas:active { cursor: grabbing; }
   .view3d-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; padding: 0.4rem 0.5rem; border-top: 1px solid var(--line); }
   .view3d-bar .note { margin: 0 auto 0 0; }
+  /* Guide tab */
+  .guide-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 0.75rem 1.5rem; }
+  .guide-title > div:first-child { flex: 1 1 24rem; min-width: 0; display: grid; gap: 0.35rem; }
+  .progress { height: 0.5rem; background: var(--field); border-radius: 999px; overflow: hidden; border: 1px solid var(--line); }
+  .progress span { display: block; height: 100%; width: 0; background: var(--ok-fg); transition: width 0.25s; }
+  .guide-body { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
+  @media (min-width: 1000px) { .guide-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); } .guide-body .span { grid-column: 1 / -1; } }
+  .guide-sec h3 { font-size: 0.9375rem; margin: 0.6rem 0 0; }
+  .checklist { list-style: none; margin: 0.2rem 0 0; padding: 0; display: grid; gap: 0.1rem; }
+  .checklist label { display: grid; grid-template-columns: 1.2rem minmax(0, 1fr); gap: 0.55rem; padding: 0.35rem 0.3rem; border-radius: 6px; cursor: pointer; font-size: 0.9rem; line-height: 1.45; }
+  .checklist label:hover { background: var(--field); }
+  .checklist input { width: 1.05rem; height: 1.05rem; margin: 0.15rem 0 0; accent-color: var(--ok-fg); }
+  .checklist .sub { display: block; font-size: 0.8125rem; color: var(--muted); margin-top: 0.1rem; }
+  .checklist .done .txt > :not(.sub), .checklist .done .txt { color: var(--muted); }
+  .checklist .done .txt { text-decoration: line-through; text-decoration-color: var(--line); }
+  .checklist a { color: var(--accent); }
+  .gsteps { list-style: none; counter-reset: gs; margin: 0; padding: 0; display: grid; gap: 0.9rem; }
+  .gstep { counter-increment: gs; border: 1px solid var(--line); border-radius: 8px; padding: 0.6rem 0.75rem 0.5rem; }
+  .gstep h3 { margin: 0 0 0.2rem; display: flex; align-items: center; gap: 0.5rem; }
+  .gstep h3::before { content: counter(gs); width: 1.6rem; height: 1.6rem; border-radius: 999px; background: var(--accent); color: var(--accent-fg); display: grid; place-items: center; font-size: 0.8125rem; flex: none; }
+  .guide-cols { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+  @media print {
+    .appbar, .top, .tabs, .dock, #library, .guide-head .actions, .progress, .pane:not(#pane-guide) { display: none !important; }
+    body { background: #fff; color: #000; }
+    main.wrap { padding: 0; }
+    .card { border: 0; }
+    .guide-body { display: block; }
+    .guide-sec { break-inside: auto; margin-bottom: 1rem; }
+    .gstep { break-inside: avoid; }
+  }
   .picker-head { font-size: 0.9375rem; margin: 0.9rem 0 0.1rem; }
   .picker-head:first-child { margin-top: 0.2rem; }
   .picker-head + .note { margin-bottom: 0.5rem; }
@@ -329,8 +359,8 @@
 <body>
 <header class="appbar">
   <div class="wrap">
-    <a class="brand" href="../">ARC Rocket Design Optimizer</a>
-    <nav aria-label="App"><a href="./">Conditions</a><a href="design.html" aria-current="page">Builder</a></nav>
+    <a class="brand" href="../">Athens Rocket Designer</a>
+    <nav aria-label="App"><a href="../">Home</a><a href="./">Conditions</a><a href="design.html" aria-current="page">Design</a></nav>
   </div>
 </header>
 
@@ -367,9 +397,10 @@
   <div class="tabs" role="tablist" aria-label="Builder">
     <button role="tab" id="tab-build" aria-selected="true" aria-controls="pane-build">Build</button>
     <button role="tab" id="tab-fly" aria-selected="false" aria-controls="pane-fly">Fly</button>
-    <button role="tab" id="tab-auto" aria-selected="false" aria-controls="pane-auto">Auto</button>
+    <button role="tab" id="tab-auto" aria-selected="false" aria-controls="pane-auto">Auto design</button>
     <button role="tab" id="tab-wood" aria-selected="false" aria-controls="pane-wood">Wood</button>
     <button role="tab" id="tab-print" aria-selected="false" aria-controls="pane-print">3D print</button>
+    <button role="tab" id="tab-guide" aria-selected="false" aria-controls="pane-guide">Guide</button>
   </div>
 
   <!-- BUILD -->
@@ -535,6 +566,24 @@
       <div id="print-list" class="wood-list"></div>
     </div>
   </section>
+  <!-- BUILD GUIDE -->
+  <section class="pane" id="pane-guide" role="tabpanel" aria-labelledby="tab-guide" hidden>
+    <div class="card panel-pad guide-head">
+      <div class="guide-title">
+        <div>
+          <h2 id="guide-title">Build guide</h2>
+          <p class="note">Everything to buy, every build step and a launch-day checklist, made from the rocket on the Build tab. Tick things off as you go: your ticks are kept on this computer.</p>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn" id="guide-print">Print the guide</button>
+          <button type="button" class="btn plain" id="guide-reset">Clear ticks</button>
+        </div>
+      </div>
+      <div class="progress" aria-hidden="true"><span id="guide-bar"></span></div>
+      <p class="note" id="guide-progress" role="status" aria-live="polite"></p>
+    </div>
+    <div id="guide-body" class="guide-body"></div>
+  </section>
 </main>
 
 <div class="dock" role="region" aria-label="Design status">
@@ -554,6 +603,7 @@
 <script src="wood.js"></script>
 <script src="print3d-geom.js"></script>
 <script src="print3d.js"></script>
+<script src="guide.js"></script>
 <script type="module" src="build-cloud.js"></script>
 </body>
 </html>
