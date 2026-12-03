@@ -44,6 +44,18 @@
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 var(--font-body); }
+  .wx { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; display: grid; gap: 0.75rem; }
+  .wx h2 { font: 700 1.0625rem/1.3 var(--font-display); margin: 0; }
+  .wx-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 0.75rem; }
+  @media (max-width: 560px) { .wx-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .wx-row .wx-place { grid-column: 1 / -1; } }
+  .wx label { display: grid; gap: 0.3rem; min-width: 0; }
+  .wx label span { font: 500 0.75rem/1.2 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  .wx input, .wx select { min-height: 2.75rem; border: 1px solid var(--line); border-radius: 6px; background: var(--field); color: var(--fg); font: 400 1rem var(--font-body); padding: 0.4rem 0.6rem; width: 100%; min-width: 0; }
+  .wx-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .wx-btn { min-height: 2.75rem; padding: 0.55rem 1rem; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-fg); font: 500 0.9375rem var(--font-body); cursor: pointer; }
+  .wx-btn.plain { background: transparent; color: var(--accent); }
+  .wx-status { font-size: 0.875rem; color: var(--muted); margin: 0; }
+  .wx-status.bad { color: var(--bad-fg); }
   .wrap {
     max-width: 40rem; margin: 0 auto;
     padding-left: max(16px, env(safe-area-inset-left, 0px));
@@ -170,7 +182,23 @@
   <section>
     <p class="eyebrow">Step 1 &middot; Launch conditions</p>
     <h1>What are the conditions at the field?</h1>
-    <p class="lede">Enter today&rsquo;s weather at the launch site. Each save is stored in the database and checked by reading it back.</p>
+    <p class="lede">The weather changes how high the rocket flies: warm, thin air lets it climb higher, and wind makes it drift and tilt. Fill the numbers in from the forecast, or type them yourself.</p>
+  </section>
+
+  <section class="wx" aria-labelledby="wx-h">
+    <h2 id="wx-h">Fill in from the weather forecast</h2>
+    <div class="wx-row">
+      <label class="wx-place"><span>Launch field (nearest town)</span><input id="wx-place" type="text" placeholder="e.g. The Plains, Virginia" autocomplete="off" enterkeyhint="search"></label>
+      <label><span>Day</span><input id="wx-date" type="date"></label>
+      <label><span>Hour</span><select id="wx-hour">
+        <option value="7">7 am</option><option value="8">8 am</option><option value="9">9 am</option><option value="10" selected>10 am</option><option value="11">11 am</option><option value="12">12 pm</option>
+        <option value="13">1 pm</option><option value="14">2 pm</option><option value="15">3 pm</option><option value="16">4 pm</option><option value="17">5 pm</option><option value="18">6 pm</option></select></label>
+    </div>
+    <div class="wx-actions">
+      <button type="button" class="wx-btn" id="wx-go">Fill in the numbers</button>
+      <button type="button" class="wx-btn plain" id="wx-here">Use this device&rsquo;s location</button>
+    </div>
+    <p class="wx-status" id="wx-status" role="status" aria-live="polite">Forecasts up to 16 days ahead, from Open-Meteo. Elevation comes from the map.</p>
   </section>
 
   <form id="form" novalidate>
@@ -226,6 +254,7 @@
   </section>
 </main>
 
+<script src="weather.js"></script>
 <script type="module">
   import { firebaseConfig } from "../firebase-config.js";
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
