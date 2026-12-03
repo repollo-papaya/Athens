@@ -140,6 +140,28 @@
   .fix p { font-size: 0.875rem; line-height: 1.5; }
   .fix .sub { font-size: 0.8125rem; color: var(--muted); }
   .ok-note { color: var(--ok-fg); font-weight: 600; }
+  .fc-meta { display: flex; flex-wrap: wrap; gap: 0.3rem 1.2rem; font-size: 0.8125rem; color: var(--muted); margin: 0.2rem 0 0.6rem; }
+  .fc-meta b { color: var(--fg); font-weight: 600; }
+  .fc-wrap { overflow-x: auto; }
+  table.fc { border-collapse: collapse; font: 0.875rem/1.3 var(--font-mono); min-width: 100%; }
+  table.fc th, table.fc td { border: 1px solid var(--line); padding: 0.35rem 0.55rem; text-align: center; white-space: nowrap; }
+  table.fc thead th { background: var(--canvas); font-weight: 600; }
+  table.fc th[scope=row] { text-align: left; background: var(--canvas); text-transform: none; letter-spacing: 0; font-size: 0.875rem; color: var(--fg); }
+  table.fc tbody td:nth-child(n+4) { cursor: pointer; }
+  table.fc tbody td:nth-child(n+4):hover { outline: 2px solid var(--accent); outline-offset: -2px; }
+  table.fc .now { outline: 2px solid var(--muted); outline-offset: -2px; }
+  table.fc .good { background: var(--ok-bg); color: var(--ok-fg); font-weight: 600; }
+  table.fc .best { background: var(--accent); color: var(--accent-fg); font-weight: 700; }
+  table.fc .bad { color: var(--bad); }
+  .fc-legend { font-size: 0.8125rem; color: var(--muted); margin-top: 0.5rem; }
+  .fc-legend span { display: inline-block; padding: 0 0.35rem; border-radius: 3px; margin: 0 0.2rem 0 0.6rem; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .fc-legend span:first-child { margin-left: 0; }
+  #fc-out .note { margin-top: 0.35rem; }
+  @media print {
+    body.printing-card #pane-guide, body.printing-card #pane-data > :not(#fieldcard), body.printing-card #fc-print { display: none !important; }
+    body.printing-card #pane-data { display: block !important; }
+    table.fc .good, table.fc .best { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
   #learn-out p + p { margin-top: 0.4rem; }
   .learn-chart svg { width: 100%; height: auto; display: block; font-family: var(--font-mono); }
   .learn-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.4rem; margin: 0.5rem 0; }
@@ -629,6 +651,16 @@
         <div id="learn-out"></div>
         <div id="learn-chart" class="learn-chart"></div>
       </div>
+    </div>
+    <div class="card panel-pad" id="fieldcard">
+      <div class="flog-head">
+        <div>
+          <h2>Field card</h2>
+          <p class="note">Every nose weight and parachute combination worked out ahead of time, so you can choose at the field with no internet. Print it or keep it on your phone.</p>
+        </div>
+        <div class="actions"><button type="button" class="btn" id="fc-print">Print field card</button></div>
+      </div>
+      <div id="fc-out"></div>
     </div>
     <div class="card panel-pad" id="flog">
       <div class="flog-head">

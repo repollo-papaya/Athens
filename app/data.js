@@ -211,6 +211,92 @@
     $("learn-chart").replaceChildren(svg);
   }
 
+  // ---------------------------------------------------------------- field card
+  // A grid worked out from the last OpenRocket run: rows are nose weights, columns parachute sizes.
+  // Height: the simulated apogee moved by the simulated ft-per-gram; time: ascent scaled with height,
+  // descent speed ~ sqrt(mass / (Cd * area)). Both corrected by what the launches say, when known.
+  function fieldCard() {
+    const out = $("fc-out"), D = design();
+    $("fc-print").disabled = true;
+    if (!D) return;
+    const f = D.f;
+    if (!f || !f.predicted || !D.chutes.length) {
+      out.replaceChildren(h("p", "note", !D.chutes.length ? "Add a parachute to the design to make a field card." : "Simulate the design first (the Simulate button at the bottom); the field card is worked out from the OpenRocket flight."),
+        D.chutes.length ? h("div", "actions", btn("Simulate", "btn", () => W().simulate())) : null);
+      return;
+    }
+    const P = f.predicted, H = target(), T = ttarget();
+    const h0 = P.apogee_ft, d0 = P.duration_s, ta0 = P.time_to_apogee_s || 8.5;
+    const sens = f.sensitivity && f.sensitivity.apogee_ft_per_10g < 0 ? f.sensitivity.apogee_ft_per_10g / 10 : -1.1;
+    const m0 = D.s.mass_with_motor_g, b0 = D.ballast;
+    const lr = learned(D.name), kh = lr.n >= 2 ? lr.kh : 1, kt = lr.nt >= 2 ? lr.kt : 1;
+    const big = D.chutes[0], cd = big.cd || 0.8;
+    const others = D.chutes.slice(1).reduce((a, c) => a + (c.cd || 0.8) * c.canopy_diameter_mm ** 2, 0);
+    const area = (din) => others + cd * (din * IN) ** 2, A0 = area(big.canopy_diameter_mm / IN);
+    const v0 = h0 / Math.max(1, d0 - ta0);
+    const maxB = Math.max(0, Math.floor((MAX_G - (m0 - b0)) / 5) * 5);
+    const apogee = (b) => kh * (h0 + sens * (b - b0));
+    const time = (b, din) => { const hm = h0 + sens * (b - b0), m = m0 + b - b0; return kt * (ta0 * Math.sqrt(Math.max(0.1, hm / h0)) + hm / (v0 * Math.sqrt(m / m0) * Math.sqrt(A0 / area(din)))); };
+    // rows: 10 g steps round the weight that gives the target height
+    const bStar = b0 + (H / kh - h0) / sens;
+    let lo = Math.max(0, Math.round(bStar / 10) * 10 - 40), hi = Math.min(maxB, lo + 80);
+    lo = Math.max(0, Math.min(lo, hi - 80));
+    const rows = []; for (let b = lo; b <= hi; b += 10) rows.push(b);
+    if (!rows.some(b => Math.abs(b - b0) < 1) && b0 >= lo - 10 && b0 <= hi + 10) { rows.push(r0(b0)); rows.sort((a, b) => a - b); }
+    // columns: the standard sizes round the current parachute and the size that hits the target time
+    const cur = r1(big.canopy_diameter_mm / IN);
+    const tFor = (din) => time(Math.max(0, Math.min(maxB, bStar)), din);
+    let best = CHUTES_IN[0]; for (const x of CHUTES_IN) if (Math.abs(tFor(x) - T) < Math.abs(tFor(best) - T)) best = x;
+    const bi = CHUTES_IN.indexOf(best);
+    const cols = CHUTES_IN.slice(Math.max(0, bi - 2), bi + 3);
+    if (!cols.some(x => Math.abs(x - cur) < 0.6)) { cols.push(cur); cols.sort((a, b) => a - b); }
+    // best cell by contest score
+    let bestCell = null, bestScore = Infinity;
+    for (const b of rows) for (const c of cols) { const sc = Math.abs(apogee(b) - H) + 4 * Math.max(0, T_LO - time(b, c), time(b, c) - T_HI); if (sc < bestScore) { bestScore = sc; bestCell = `${b}|${c}`; } }
+    const table = h("table", "fc"), thead = h("thead"), hr = h("tr");
+    hr.append(h("th", "", "Nose weight"), h("th", "", "Liftoff"), h("th", "", "Apogee"), ...cols.map(c => { const th = h("th", Math.abs(c - cur) < 0.6 ? "now" : "", `${c} in`); th.title = Math.abs(c - cur) < 0.6 ? "The parachute on the design now" : `${c} in parachute`; return th; }));
+    thead.append(hr);
+    const tbody = h("tbody");
+    for (const b of rows) {
+      const tr = h("tr"), ap = apogee(b), m = m0 + b - b0;
+      const th = h("th", Math.abs(b - b0) < 1 ? "now" : "", `${r0(b)} g`); th.scope = "row"; tr.append(th);
+      tr.append(h("td", m > MAX_G ? "bad" : "", `${r0(m)} g`), h("td", Math.abs(ap - H) <= 25 ? "good" : "", `${r0(ap)} ft`));
+      for (const c of cols) {
+        const t = time(b, c), cell = h("td", `${b}|${c}` === bestCell ? "best" : t >= T_LO && t <= T_HI ? "good" : "", `${r1(t)} s`);
+        cell.title = `${r0(b)} g nose weight, ${c} in parachute: about ${r0(ap)} ft and ${r1(t)} s. Click to put it on the design.`;
+        cell.addEventListener("click", () => {
+          if (!confirm(`Put ${r0(b)} g of nose weight and a ${c} in parachute on the design? (Undo on the Build tab brings back the old ones.)`)) return;
+          W().setBallast(b); W().setChute(big.id, c * IN);
+        });
+        tr.append(cell);
+      }
+      tbody.append(tr);
+    }
+    table.append(thead, tbody);
+    const meta = h("div", "fc-meta");
+    const w = f.conditions || {};
+    const mi = (k, v) => meta.append(h("span", "", k + " ", h("b", "", v)));
+    mi("Rocket", D.name); mi("Motor", `${D.motor}, ${D.delay} s delay`);
+    if (w.elevation_ft != null) mi("Conditions", `${Math.round(w.elevation_ft).toLocaleString()} ft, ${w.wind_mph} mph, ${w.temperature_f} °F`);
+    mi("Built weight", `${r0(m0)} g with ${r0(b0)} g nose weight (${r0(m0 - b0)} g without)`);
+    mi("Made", today());
+    const [bb, bc] = bestCell.split("|").map(Number);
+    const notes = [h("p", "note", `Best combination: ${r0(bb)} g of nose weight with a ${bc} in parachute, about ${r0(apogee(bb))} ft and ${r1(time(bb, bc))} s. ${rows.some(b => Math.abs(b - b0) < 1) ? " The outlined row and column are what the design has now." : ` The outlined column is the parachute on the design now (the design has ${r0(b0)} g of nose weight).`}`)];
+    notes.push(h("p", "note", kh !== 1 || kt !== 1 ? `Corrected with your ${Math.max(lr.n, lr.nt)} logged flights (height × ${kh.toFixed(2)}, time × ${kt.toFixed(2)}).` : "Straight from OpenRocket: log a couple of flights and the card corrects itself to how your rocket really flies."));
+    notes.push(h("p", "note", "Weigh the rocket at the field first (motor in, no nose weight) and compare with the built weight minus its nose weight: if it's 10 g heavier, use 10 g less nose weight, and the other way round. Wind and temperature change the height a little; re-simulate on the day if they're very different."));
+    const legend = h("p", "fc-legend", h("span", "best", "Orange"), "best score", h("span", "good", "Green"), "flight time inside 37–40 s, or apogee within 25 ft of the target. Click a time to put that combination on the design.");
+    legend.querySelectorAll("span").forEach(sp => { sp.style.background = sp.className === "best" ? "var(--accent)" : "var(--ok-bg)"; sp.style.color = sp.className === "best" ? "var(--accent-fg)" : "var(--ok-fg)"; });
+    out.replaceChildren(meta, h("div", "fc-wrap", table), legend, ...notes);
+    $("fc-print").disabled = false;
+  }
+  $("fc-print").addEventListener("click", () => {
+    document.body.classList.add("printing-card");
+    const done = () => { document.body.classList.remove("printing-card"); removeEventListener("afterprint", done); };
+    addEventListener("afterprint", done);
+    window.print();
+    setTimeout(done, 1000);
+  });
+
   // ---------------------------------------------------------------- launch log
   function prefill() {
     const D = design(); if (!D) return;
@@ -241,7 +327,7 @@
     $("flog-rows").replaceChildren(...rows);
     $("flog-sum").textContent = "";
   }
-  function all() { table(); learnCard(); fillFromLast(); field(); }
+  function all() { table(); learnCard(); fillFromLast(); field(); fieldCard(); }
 
   $("flog-form").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -323,9 +409,9 @@
 
   // ---------------------------------------------------------------- wiring
   for (const id of ["fa-apogee", "fa-time"]) $(id).addEventListener("input", () => { if (!faTouched) { faTouched = true; snapBase(null); } field(); });
-  for (const id of ["fa-target", "fa-ttarget"]) $(id).addEventListener("input", field);
+  for (const id of ["fa-target", "fa-ttarget"]) $(id).addEventListener("input", () => { field(); fieldCard(); });
   addEventListener("builder-ready", () => { prefill(); all(); });
-  addEventListener("builder-updated", () => { if ($("pane-data").hidden) return; prefill(); learnCard(); field(); });
+  addEventListener("builder-updated", () => { if ($("pane-data").hidden) return; prefill(); learnCard(); field(); fieldCard(); });
   table();
   window.athensData = { learned, flights: () => flights };
 })();

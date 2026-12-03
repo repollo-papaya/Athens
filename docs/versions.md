@@ -42,6 +42,7 @@ Everything after Athens 1.0. Made for beginners, laid out for a computer first a
     - **Launch log.** Each real flight is kept with the prediction at the time, the contest score, the parachute, the nose weight and whether the eggs survived. Download and import as CSV (the team log's columns plus extras), or load the team's 2025 flights.
     - **What your launches say.** Real ÷ predicted height and time, a corrected prediction for the design on screen, and a chart of real against predicted apogee. With flights at different weights it learns the height each gram costs.
     - **Between flights: what to change.** From the last flight's height and time: how many grams of nose weight to add or take out, and what parachute size gives 38.5 s (nearest standard size, or the exact size with a spill hole), with quick fixes at the field. One button puts the change on the design; another simulates it.
+    - **Field card.** A printable grid from the last simulation: for each nose weight (10 g steps round the target) the liftoff weight and apogee, and the flight time with each parachute size. The best combination and the 37–40 s cells are highlighted; it corrects itself with logged flights; clicking a time puts that combination on the design.
   - **More materials** for the builder:
     - tubes: Kraft phenolic, Blue Tube, carbon fiber
     - woods: lite plywood, spruce, pine
