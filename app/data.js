@@ -47,9 +47,10 @@
   // Correction factors (real / predicted) and, when the same rocket flew at different weights,
   // the apogee change per gram fitted from those flights.
   function learned(rocket) {
-    const withPred = flights.filter(f => f.predicted_ft > 0 && f.apogee_ft > 0);
+    const pick = (list) => { const mine = list.filter(f => rocket && f.rocket === rocket); return mine.length >= 2 ? mine : list; };
+    const withPred = pick(flights.filter(f => f.predicted_ft > 0 && f.apogee_ft > 0));
     const kh = withPred.length ? withPred.reduce((a, f) => a + f.apogee_ft / f.predicted_ft, 0) / withPred.length : null;
-    const withT = flights.filter(f => f.predicted_s > 0 && f.time_s > 0);
+    const withT = pick(flights.filter(f => f.predicted_s > 0 && f.time_s > 0));
     const kt = withT.length ? withT.reduce((a, f) => a + f.time_s / f.predicted_s, 0) / withT.length : null;
     const same = flights.filter(f => f.mass_g > 0 && f.apogee_ft > 0 && (!rocket || f.rocket === rocket) && (!f.motor || !flights[0] || true));
     let slope = null;
@@ -312,14 +313,23 @@
     const rows = chrono().reverse().map(f => {
       const sc = score(f), off = f.predicted_ft > 0 ? f.apogee_ft - f.predicted_ft : null;
       const tr = h("tr");
-      tr.append(td(f.date || "—"), td(f.rocket || "—", "nm", [f.eggs === "cracked" ? "eggs cracked: doesn't count" : null, f.motor, f.notes].filter(Boolean).join(" · ")),
+      const rk = td(f.rocket || "—", "nm", [f.eggs === "cracked" ? "eggs cracked: doesn't count" : null, f.motor, f.notes].filter(Boolean).join(" · "));
+      if (f.cloud_id && !f.mine) rk.firstChild.after(h("span", "team", "team"));
+      tr.append(td(f.date || "—"), rk,
         td(`${r0(f.apogee_ft)} ft`, Math.abs(f.apogee_ft - 800) <= 25 ? "good" : ""),
         td(f.predicted_ft > 0 ? `${r0(f.predicted_ft)} ft` : "—", "", off != null ? `${signed(r0(off), " ft")} off` : null),
         td(`${f.time_s} s`, f.time_s >= T_LO && f.time_s <= T_HI ? "good" : "bad"),
         td(f.mass_g != null ? `${r0(f.mass_g)} g` : "—", f.mass_g > MAX_G ? "bad" : "", f.ballast_g != null ? `${r0(f.ballast_g)} g nose weight` : null),
         td(f.chute_in != null ? `${f.chute_in} in` : "—"),
         td(f.eggs === "cracked" ? "DQ" : String(r0(sc)), f.eggs === "cracked" ? "bad" : sc <= 30 ? "good" : ""));
-      const x = btn("Delete", "btn plain", () => { if (!confirm("Delete this flight from the log?")) return; flights = flights.filter(y => y !== f); persist(); all(); });
+      const x = btn("Delete", "btn plain", () => {
+        const cloud = f.cloud_id && f.mine && C();
+        if (!confirm(cloud ? "Delete this flight from your log and from the team log?" : f.cloud_id ? "Hide this teammate's flight on this computer? (It stays in the team log.)" : "Delete this flight from the log?")) return;
+        flights = flights.filter(y => y !== f); persist();
+        if (f.cloud_id && !f.mine) { hidden.add(f.cloud_id); saveHidden(); }
+        if (cloud) C().deleteFlight(f.cloud_id).catch(err => { $("fl-msg").textContent = "Deleted here, but not from the team log: " + err.message; });
+        all();
+      });
       x.setAttribute("aria-label", `Delete the flight on ${f.date}`);
       tr.append(h("td", "", x));
       return tr;
@@ -327,7 +337,7 @@
     $("flog-rows").replaceChildren(...rows);
     $("flog-sum").textContent = "";
   }
-  function all() { table(); learnCard(); fillFromLast(); field(); fieldCard(); }
+  function all() { table(); learnCard(); fillFromLast(); field(); fieldCard(); teamStatus(); }
 
   $("flog-form").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -341,6 +351,7 @@
       chute_in: num("fl-chute") ?? (D.chutes.length ? r1(D.chutes[0].canopy_diameter_mm / IN) : null), ballast_g: num("fl-ballast") ?? (D.ballast != null ? r0(D.ballast) : null),
       predicted_ft: p ? p.apogee_ft : null, predicted_s: p ? p.duration_s : null, predicted_ta: p ? p.time_to_apogee_s : null, added: Date.now() };
     flights.push(f); persist(); faTouched = false; all();
+    if ($("fl-share").checked) shareOne(f);
     $("fl-msg").textContent = f.eggs === "cracked" ? "Logged. Cracked eggs mean the flight doesn't count: add padding round the eggs." :
       `Logged: score ${r0(score(f))}${f.predicted_ft ? `, ${Math.abs(r0(f.apogee_ft - f.predicted_ft))} ft ${f.apogee_ft >= f.predicted_ft ? "above" : "below"} the prediction` : " (simulate before the next flight to compare with a prediction)"}. See "Between flights" above for what to change.`;
     for (const id of ["fl-apogee", "fl-time", "fl-mass", "fl-notes", "fl-chute", "fl-ballast"]) $(id).value = "";
@@ -407,11 +418,61 @@
     } catch (err) { $("fl-msg").textContent = "Couldn't load the 2025 log: " + err.message; }
   }
 
+  // ---------------------------------------------------------------- team launch log (Firestore "flights")
+  // Flights shared from any computer come back to everyone's log, marked "team". Each local flight
+  // remembers its cloud_id, so nothing is shared twice; teammates' flights hidden here stay hidden.
+  const C = () => window.athensCloud && window.athensCloud.ready() ? window.athensCloud : null;
+  let hidden = new Set(), lastSync = 0, teamNote = "";
+  try { hidden = new Set(JSON.parse(localStorage.getItem("athens-flights-hidden") || "[]")); } catch {}
+  const saveHidden = () => { try { localStorage.setItem("athens-flights-hidden", JSON.stringify([...hidden])); } catch {} };
+  const denied = (err) => err && err.code === "permission-denied"
+    ? "The database refused: publish the latest firestore.rules (they add the team launch log)." : (err && err.message) || String(err);
+  async function shareOne(f) {
+    if (!C() || f.cloud_id) return false;
+    try { f.cloud_id = await C().shareFlight(f); f.mine = true; persist(); teamStatus(); return true; }
+    catch (err) { teamNote = "Not shared: " + denied(err); teamStatus(); return false; }
+  }
+  const same = (a, b) => a.date === b.date && a.apogee_ft === b.apogee_ft && a.time_s === b.time_s && (a.rocket || "") === (b.rocket || "");
+  async function sync(force) {
+    if (!C() || (!force && Date.now() - lastSync < 60000)) return;
+    lastSync = Date.now();
+    try {
+      const team = await C().teamFlights();
+      let added = 0;
+      for (const t of team) {
+        if (hidden.has(t.cloud_id) || flights.some(f => f.cloud_id === t.cloud_id)) continue;
+        const local = flights.find(f => !f.cloud_id && same(f, t));
+        if (local) { local.cloud_id = t.cloud_id; local.mine = t.mine; continue; }
+        flights.push({ ...t, added: Date.now() + added }); added++;
+      }
+      // flights a teammate deleted from the team log
+      const ids = new Set(team.map(t => t.cloud_id));
+      const before = flights.length;
+      if (team.length < 500) flights = flights.filter(f => !f.cloud_id || f.mine || ids.has(f.cloud_id));
+      persist();
+      teamNote = `Team log: ${team.length} flight${team.length === 1 ? "" : "s"}${added ? `, ${added} new here` : ""}${before - flights.length ? `, ${before - flights.length} removed by teammates` : ""}.`;
+      all();
+    } catch (err) { teamNote = "Couldn't read the team log: " + denied(err); teamStatus(); }
+  }
+  function teamStatus() {
+    const el = $("flog-team"), sb = $("flog-sync");
+    sb.hidden = !C();
+    if (!C()) { el.textContent = "Connecting to the team log…"; return; }
+    const unshared = flights.filter(f => !f.cloud_id && f.rocket !== "Ederance (2025 season)");
+    el.replaceChildren(teamNote ? teamNote + " " : "");
+    if (unshared.length) el.append(btn(`Share ${unshared.length} flight${unshared.length === 1 ? "" : "s"} not in the team log`, "btn plain small", async () => {
+      let n = 0; for (const f of unshared) if (await shareOne(f)) n++;
+      teamNote = `Shared ${n} flight${n === 1 ? "" : "s"} with the team.`; table(); teamStatus();
+    }));
+  }
+  $("flog-sync").addEventListener("click", () => sync(true));
+  addEventListener("cloud-ready", () => { teamStatus(); sync(true); });
+
   // ---------------------------------------------------------------- wiring
   for (const id of ["fa-apogee", "fa-time"]) $(id).addEventListener("input", () => { if (!faTouched) { faTouched = true; snapBase(null); } field(); });
   for (const id of ["fa-target", "fa-ttarget"]) $(id).addEventListener("input", () => { field(); fieldCard(); });
   addEventListener("builder-ready", () => { prefill(); all(); });
-  addEventListener("builder-updated", () => { if ($("pane-data").hidden) return; prefill(); learnCard(); field(); fieldCard(); });
+  addEventListener("builder-updated", () => { if ($("pane-data").hidden) return; prefill(); learnCard(); field(); fieldCard(); sync(false); });
   table();
   window.athensData = { learned, flights: () => flights };
 })();

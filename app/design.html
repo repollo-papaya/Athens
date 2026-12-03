@@ -120,6 +120,7 @@
   .flog-head > div:first-child { flex: 1 1 26rem; display: grid; gap: 0.3rem; }
   .flog-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 0.65rem 0.8rem; }
   .flog-form .wide { grid-column: 1 / -1; }
+  .flog-table .team { display: inline-block; margin-left: 0.3rem; padding: 0 0.3rem; border-radius: 3px; background: var(--canvas); border: 1px solid var(--line); font-size: 0.6875rem; color: var(--muted); vertical-align: 1px; }
   @media (min-width: 1000px) { .flog-form .fld.wide { grid-column: span 3; } .flog-form .actions.wide { grid-column: auto / span 2; align-self: end; } }
   .flog-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
   .flog-table th { text-align: left; font: 500 0.6875rem/1.2 var(--font-mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--line); }
@@ -666,9 +667,11 @@
       <div class="flog-head">
         <div>
           <h2>Launch log</h2>
-          <p class="note">After each real flight, write down what happened. The rocket's weight, parachute and nose weight are filled in from the design on screen. The log gives the score, compares it with the prediction, and feeds the two cards above. Kept in this browser; share it with Download CSV and Import CSV.</p>
+          <p class="note">After each real flight, write down what happened. The rocket's weight, parachute and nose weight are filled in from the design on screen. The log gives the score, compares it with the prediction, and feeds the cards above. Shared flights go to the team log, so everyone's launches show up here.</p>
+          <p class="note" id="flog-team"></p>
         </div>
         <div class="actions">
+          <button type="button" class="btn plain" id="flog-sync" hidden>Get team flights</button>
           <button type="button" class="btn" id="flog-csv" disabled>Download CSV</button>
           <label class="btn plain file-btn">Import CSV<input type="file" id="flog-import" accept=".csv,text/csv" hidden></label>
         </div>
@@ -684,7 +687,7 @@
         <label class="fld">Nose weight<span class="box"><input id="fl-ballast" type="number" inputmode="decimal" step="any" min="0" max="400"><span>g</span></span></label>
         <label class="fld">Eggs<span class="box"><select id="fl-eggs"><option value="ok">Both unbroken</option><option value="cracked">Cracked or broken</option></select></span></label>
         <label class="fld wide">Notes<span class="box"><input id="fl-notes" type="text" maxlength="200" placeholder="motor, delay, what you changed, how it flew"></span></label>
-        <div class="actions wide"><button type="submit" class="btn primary" id="fl-add">Add flight</button><span class="note" id="fl-msg" role="status" aria-live="polite"></span></div>
+        <div class="actions wide"><button type="submit" class="btn primary" id="fl-add">Add flight</button><label class="check"><input type="checkbox" id="fl-share" checked> Share with the team</label><span class="note" id="fl-msg" role="status" aria-live="polite"></span></div>
       </form>
       <div class="table-wrap" id="flog-table-wrap" hidden>
         <table class="flog-table">

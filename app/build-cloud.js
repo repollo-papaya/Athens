@@ -280,6 +280,24 @@ function fillAutoMotors() {
 $("auto-motor-filter").addEventListener("input", fillAutoMotors);
 $("auto-motor").addEventListener("change", fillAutoMotors);
 
+// ----- Team launch log (collection "flights"; the whole team can see them) -----
+const FLIGHT_KEYS = ["date", "apogee_ft", "time_s", "mass_g", "wind_mph", "temp_f", "eggs", "notes", "rocket", "length_in", "motor", "delay_s",
+  "chute_in", "ballast_g", "predicted_ft", "predicted_s", "predicted_ta"];
+window.athensCloud = {
+  ready: () => !!user,
+  async shareFlight(f) {
+    const flight = {};
+    for (const k of FLIGHT_KEYS) if (f[k] != null && f[k] !== "") flight[k] = f[k];
+    const ref = await addDoc(collection(db, "flights"), { schema_version: 1, uid: user.uid, created_at: serverTimestamp(), flight });
+    return ref.id;
+  },
+  async teamFlights() {
+    const snap = await getDocsFromServer(query(collection(db, "flights"), orderBy("created_at", "desc"), limit(500)));
+    return snap.docs.map(d => ({ ...d.data().flight, cloud_id: d.id, mine: d.data().uid === user.uid }));
+  },
+  deleteFlight: (id) => deleteDoc(doc(db, "flights", id)),
+};
+
 function ready() {
   onAuthStateChanged(auth, async (u) => {
     if (!u) return;
@@ -288,6 +306,7 @@ function ready() {
     B().setCloudReady(true);
     $("save").disabled = false; $("save-copy").disabled = false; $("auto-start").disabled = false;
     fillAutoMotors();
+    dispatchEvent(new CustomEvent("cloud-ready"));
   });
   signInAnonymously(auth).catch((err) => setStatus("failed", "Offline", "Could not sign in: " + (err.code || err.message)));
 }

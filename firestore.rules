@@ -9,6 +9,7 @@ rules_version = '2';
 //   design_chats       design chat requests: a worker designs, simulates and recommends (sim/designer.py)
 //   designs            rockets saved from the builder (app/design.html), shared with the team
 //   auto_runs          automatic design runs: a worker designs rockets for the ARC goals (sim/autodesign.py)
+//   flights            the team launch log: real flights logged on the Data tab (app/design.html#data)
 // Everything else is denied.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -194,6 +195,40 @@ service cloud.firestore {
         && (resource.data.uid == request.auth.uid
             || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'updated_at']));
       allow delete: if signedIn();
+    }
+
+    // Team launch log: real flights from the Data tab. Everyone signed in can read them;
+    // flights are never edited, and only the account that logged one can delete it.
+    function optNum(f, k, low, high) {
+      return !(k in f) || inRange(f[k], low, high);
+    }
+    function optStr(f, k, n) {
+      return !(k in f) || (f[k] is string && f[k].size() <= n);
+    }
+    function validFlight(f) {
+      return f is map
+        && f.keys().hasAll(['apogee_ft', 'time_s'])
+        && f.keys().hasOnly(['date', 'apogee_ft', 'time_s', 'mass_g', 'wind_mph', 'temp_f', 'eggs', 'notes', 'rocket', 'length_in',
+                             'motor', 'delay_s', 'chute_in', 'ballast_g', 'predicted_ft', 'predicted_s', 'predicted_ta'])
+        && inRange(f.apogee_ft, 1, 5000) && inRange(f.time_s, 1, 300)
+        && optNum(f, 'mass_g', 0, 2000) && optNum(f, 'wind_mph', 0, 60) && optNum(f, 'temp_f', -40, 130)
+        && optNum(f, 'length_in', 0, 200) && optNum(f, 'delay_s', 0, 30) && optNum(f, 'chute_in', 0, 200)
+        && optNum(f, 'ballast_g', 0, 1000) && optNum(f, 'predicted_ft', 0, 5000) && optNum(f, 'predicted_s', 0, 300)
+        && optNum(f, 'predicted_ta', 0, 60)
+        && optStr(f, 'date', 10) && optStr(f, 'notes', 200) && optStr(f, 'rocket', 80) && optStr(f, 'motor', 40)
+        && (!('eggs' in f) || f.eggs in ['ok', 'cracked']);
+    }
+
+    match /flights/{flightId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasAll(['schema_version', 'uid', 'created_at', 'flight'])
+        && request.resource.data.keys().hasOnly(['schema_version', 'uid', 'created_at', 'flight'])
+        && request.resource.data.schema_version == 1
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.created_at == request.time
+        && validFlight(request.resource.data.flight);
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
 
     match /connection_tests/{testId} {

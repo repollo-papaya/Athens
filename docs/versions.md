@@ -39,6 +39,7 @@ Everything after Athens 1.0. Made for beginners, laid out for a computer first a
     - a launch-day checklist and safety notes
     - tick-offs saved per rocket, and a print-friendly layout
   - **Data tab (new).**
+    - **Team launch log.** Flights shared from any computer (Firestore collection `flights`) show up in everyone's log, marked "team"; earlier flights can be shared with one click. Needs the latest `firestore.rules` published.
     - **Launch log.** Each real flight is kept with the prediction at the time, the contest score, the parachute, the nose weight and whether the eggs survived. Download and import as CSV (the team log's columns plus extras), or load the team's 2025 flights.
     - **What your launches say.** Real ÷ predicted height and time, a corrected prediction for the design on screen, and a chart of real against predicted apogee. With flights at different weights it learns the height each gram costs.
     - **Between flights: what to change.** From the last flight's height and time: how many grams of nose weight to add or take out, and what parachute size gives 38.5 s (nearest standard size, or the exact size with a spill hole), with quick fixes at the field. One button puts the change on the design; another simulates it.
