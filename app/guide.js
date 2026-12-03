@@ -91,7 +91,7 @@
       [`Each fin is ${L(f.root_chord_mm || f.length_mm)} along the root and ${L(f.span_mm || 0)} tall${f.tab_height_mm > 0 ? `, plus a ${L(f.tab_length_mm)} × ${L(f.tab_height_mm)} tab` : ""}. Shapes to cut: `, link("Wood tab", "wood"), "."]));
     const ringMat = [...new Set(R.rings.concat(R.bulk).map(r => woodName(r.material) + " " + L(r.length_mm, 2)))];
     if (R.rings.length || R.bulk.length) wood.push(item("rings", `${R.rings.length ? plural(R.rings.length, "centering ring") : ""}${R.rings.length && R.bulk.length ? " and " : ""}${R.bulk.length ? plural(R.bulk.length, "bulkhead") : ""}`,
-      [`${ringMat.join(", ")} thick. Cut them from the `, link("Wood tab", "wood"), " files or buy ready-made ones."]));
+      [`${cap(ringMat.join(", "))} thick. Cut them from the `, link("Wood tab", "wood"), " files or buy ready-made ones."]));
     for (const m of R.mounts) wood.push(item("mount-" + m.id, `${m.name}, ${L(m.length_mm)} long`, `Tube for the ${M ? M.diameter_mm + " mm" : ""} motor, ${L(2 * m.outer_radius_mm)} across.`));
     for (const b of R.blocks) wood.push(item("block-" + b.id, b.name, "Stops the motor sliding forward; glue it at the front of the motor mount."));
     group("Wood and inside parts", wood);

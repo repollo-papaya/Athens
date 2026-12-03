@@ -76,6 +76,8 @@
   @media (max-width: 30rem) { .tabs button { padding-inline: 0.7rem; } }
   .tabs button { border: 0; background: none; color: var(--muted); font: 500 0.9375rem var(--font-body); padding: 0.6rem 0.9rem; min-height: 2.75rem;
     border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; }
+  .tabs button { white-space: nowrap; }
+  @media (max-width: 34rem) { .tabs { gap: 0; } .tabs button { padding-inline: 0.55rem; font-size: 0.875rem; } .tab-long { display: none; } }
   .tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); }
 
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
@@ -416,7 +418,7 @@
   <div class="tabs" role="tablist" aria-label="Builder">
     <button role="tab" id="tab-build" aria-selected="true" aria-controls="pane-build">Build</button>
     <button role="tab" id="tab-fly" aria-selected="false" aria-controls="pane-fly">Fly</button>
-    <button role="tab" id="tab-auto" aria-selected="false" aria-controls="pane-auto">Auto design</button>
+    <button role="tab" id="tab-auto" aria-selected="false" aria-controls="pane-auto">Auto<span class="tab-long"> design</span></button>
     <button role="tab" id="tab-wood" aria-selected="false" aria-controls="pane-wood">Wood</button>
     <button role="tab" id="tab-print" aria-selected="false" aria-controls="pane-print">3D print</button>
     <button role="tab" id="tab-guide" aria-selected="false" aria-controls="pane-guide">Guide</button>
