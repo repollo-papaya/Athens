@@ -1122,9 +1122,13 @@
     if (saved) { try { restore(saved); } catch { parts = []; } }
     buildPalette(); fillMotors(); update();
     // links from the home page: #auto, #fly, #wood, #print, #guide open that tab; #team opens the team rocket
-    const hash = location.hash.slice(1);
-    if (hash === "team") { if (!parts.length || confirm("Open the team rocket? The rocket on screen is replaced (you can undo).")) loadTemplate("team29"); openTab("build"); }
-    else if (TABS.includes(hash) && hash !== "build") openTab(hash);
+    const fromHash = () => {
+      const hash = location.hash.slice(1);
+      if (hash === "team") { if (!parts.length || confirm("Open the team rocket? The rocket on screen is replaced (you can undo).")) loadTemplate("team29"); openTab("build"); }
+      else if (TABS.includes(hash) && $("pane-" + hash).hidden) openTab(hash);
+    };
+    fromHash();
+    addEventListener("hashchange", fromHash);
     dispatchEvent(new CustomEvent("builder-ready"));
   }).catch(err => { $("target").textContent = "Could not load the motor list or parts: " + err.message; });
 })();

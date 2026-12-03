@@ -106,6 +106,18 @@
   .view3d-canvas:active { cursor: grabbing; }
   .view3d-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; padding: 0.4rem 0.5rem; border-top: 1px solid var(--line); }
   .view3d-bar .note { margin: 0 auto 0 0; }
+  /* Flight log (Fly tab) */
+  .flog-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 1.5rem; align-items: start; }
+  .flog-head > div:first-child { flex: 1 1 26rem; display: grid; gap: 0.3rem; }
+  .flog-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 0.65rem 0.8rem; }
+  .flog-form .wide { grid-column: 1 / -1; }
+  @media (min-width: 1000px) { .flog-form .fld.wide { grid-column: span 3; } .flog-form .actions.wide { grid-column: auto / span 2; align-self: end; } }
+  .flog-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+  .flog-table th { text-align: left; font: 500 0.6875rem/1.2 var(--font-mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--line); }
+  .flog-table td { text-align: left; padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--line); font-family: var(--font-mono); vertical-align: top; }
+  .flog-table td.nm { font-family: var(--font-body); }
+  .flog-table td .sub { display: block; font: 400 0.75rem/1.35 var(--font-body); color: var(--muted); }
+  .flog-table .bad { color: var(--bad); } .flog-table .good { color: var(--ok-fg); }
   /* Guide tab */
   .guide-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 0.75rem 1.5rem; }
   .guide-title > div:first-child { flex: 1 1 24rem; min-width: 0; display: grid; gap: 0.35rem; }
@@ -484,6 +496,35 @@
       <p class="note" id="results-head"></p>
       <dl class="results" id="results"></dl>
     </div>
+    <div class="card panel-pad" id="flog">
+      <div class="flog-head">
+        <div>
+          <h2>Flight log</h2>
+          <p class="note">After each real flight, write down what happened. You see the score and how far off the prediction was, and the log downloads as a CSV the team can use to calibrate the simulator. Kept in this browser.</p>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn" id="flog-csv" disabled>Download CSV</button>
+        </div>
+      </div>
+      <form class="flog-form" id="flog-form" novalidate>
+        <label class="fld">Date<span class="box"><input id="fl-date" type="date" required></span></label>
+        <label class="fld">Apogee<span class="box"><input id="fl-apogee" type="number" inputmode="decimal" step="any" min="0" max="5000" placeholder="e.g. 795" required><span>ft</span></span></label>
+        <label class="fld">Flight time<span class="box"><input id="fl-time" type="number" inputmode="decimal" step="any" min="0" max="300" placeholder="e.g. 38.5" required><span>s</span></span></label>
+        <label class="fld">Liftoff weight<span class="box"><input id="fl-mass" type="number" inputmode="decimal" step="any" min="0" max="2000"><span>g</span></span></label>
+        <label class="fld">Wind<span class="box"><input id="fl-wind" type="number" inputmode="decimal" step="any" min="0" max="60"><span>mph</span></span></label>
+        <label class="fld">Temperature<span class="box"><input id="fl-temp" type="number" inputmode="decimal" step="any" min="-40" max="130"><span>°F</span></span></label>
+        <label class="fld">Eggs<span class="box"><select id="fl-eggs"><option value="ok">Both unbroken</option><option value="cracked">Cracked or broken</option></select></span></label>
+        <label class="fld wide">Notes<span class="box"><input id="fl-notes" type="text" maxlength="200" placeholder="motor, delay, what you changed, how it flew"></span></label>
+        <div class="actions wide"><button type="submit" class="btn primary" id="fl-add">Add flight</button><span class="note" id="fl-msg" role="status" aria-live="polite"></span></div>
+      </form>
+      <div class="table-wrap" id="flog-table-wrap" hidden>
+        <table class="flog-table">
+          <thead><tr><th>Date</th><th>Rocket</th><th>Apogee</th><th>Predicted</th><th>Time</th><th>Weight</th><th>Score</th><th></th></tr></thead>
+          <tbody id="flog-rows"></tbody>
+        </table>
+      </div>
+      <p class="note" id="flog-sum"></p>
+    </div>
     <div class="twocol">
       <div class="card panel-pad"><h2>Suggestions</h2><ul class="sugg" id="sugg-full"></ul></div>
       <div class="card panel-pad"><h2>2027 rules check</h2><ul class="rules" id="rules"></ul></div>
@@ -604,6 +645,7 @@
 <script src="print3d-geom.js"></script>
 <script src="print3d.js"></script>
 <script src="guide.js"></script>
+<script src="flightlog.js"></script>
 <script type="module" src="build-cloud.js"></script>
 </body>
 </html>

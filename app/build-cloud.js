@@ -56,7 +56,7 @@ async function simulate() {
       weather: w, target_apogee_ft: 800, spec_json: sig, ...(id ? { conditions_id: id } : {}),
     });
     setStatus("", "Queued", "");
-    waitTimer = setTimeout(() => $("run-note").textContent = "Waiting for a simulation worker. If this stays queued, no worker is running (python sim/worker.py).", 20000);
+    waitTimer = setTimeout(() => $("run-note").textContent = "Still waiting: the simulation computer (the worker) seems to be off. Ask whoever runs it to start it (python sim/worker.py); this request stays in the queue and runs as soon as it's on.", 20000);
     stopWatching = onSnapshot(ref, (snap) => {
       const job = snap.data(); if (!job) return;
       if (job.status !== "pending") clearTimeout(waitTimer);
@@ -244,8 +244,11 @@ async function startAuto() {
       ...($("auto-motor").value ? { motor_key: $("auto-motor").value } : {}),
     });
     autoStatus("", "Queued", "Waiting for the simulation worker…");
+    let started = false;
+    const slow = setTimeout(() => { if (!started) autoStatus("", "Queued", "Still waiting: the simulation computer (the worker) seems to be off. Ask whoever runs it to start it (python sim/worker.py); this run stays in the queue and starts as soon as it's on."); }, 25000);
     autoWatch = onSnapshot(ref, (snap) => {
       const job = snap.data(); if (!job) return;
+      if (job.status !== "pending") { started = true; clearTimeout(slow); }
       if (job.status === "running") autoStatus("running", "Designing", job.stage || "Working…");
       if (job.status === "failed") { autoStatus("failed", "Failed", job.error || "No reason given."); $("auto-start").disabled = false; }
       if (job.status === "done") { autoStatus(job.result.designs.length ? "done" : "failed", job.result.designs.length ? "Done" : "No design", ""); $("auto-start").disabled = false; renderAuto(job.result); }
