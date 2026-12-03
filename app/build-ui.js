@@ -1031,11 +1031,11 @@
   function openTab(which) {
     for (const t of TABS) { $("tab-" + t).setAttribute("aria-selected", String(t === which)); $("pane-" + t).hidden = t !== which; }
     if (which === "build") draw();
-    if (which === "wood" || which === "print" || which === "guide") dispatchEvent(new CustomEvent("builder-updated"));
+    if (which === "wood" || which === "print" || which === "guide" || which === "data") dispatchEvent(new CustomEvent("builder-updated"));
     try { history.replaceState(null, "", "#" + which); } catch {}
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
-  const TABS = ["build", "fly", "auto", "wood", "print", "guide"];
+  const TABS = ["build", "fly", "auto", "wood", "print", "guide", "data"];
   for (const t of TABS) $("tab-" + t).addEventListener("click", () => openTab(t));
   document.querySelectorAll("[data-zoom]").forEach(b => b.addEventListener("click", () => {
     zoom = Number(b.dataset.zoom); document.querySelectorAll("[data-zoom]").forEach(x => x.setAttribute("aria-pressed", String(x === b))); draw(); }));
@@ -1107,6 +1107,11 @@
       trial(mutate) { const t = JSON.parse(JSON.stringify(parts)); mutate(t); return RB.analyze({ components: t, motor: motorEntry(), delay_s: delay, liftoff_mass_g: liftoff }); },
       fields(c) { const v = view.components.find(x => x.id === c.id); return fieldsFor(c, v).map(f => fieldEl(f, c, v)); },
       len, toUnits, unit: () => U(), fmt, TYPE, delay: () => delay,
+      // for the Data tab: the last simulation, and the two things changed at the field
+      flight: () => view.flight || null, ballastNow: () => ballastNow(), setBallast: (g) => setBallast(Math.max(0, Math.round(g))),
+      setChute(id, dia) { const c = byId(id); if (!c) return; const k = (dia / c.canopy_diameter_mm) ** 2;
+        commit(() => { const x = byId(id); if (x.weighed && x.mass_g) x.mass_g = Math.round(x.mass_g * k * 10) / 10; x.canopy_diameter_mm = Math.round(dia * 10) / 10; x.name = x.name.replace(/\d+(\.\d+)? ?in\./, `${Math.round(dia / 25.4)} in.`); }, id); },
+      simulate: () => dispatchEvent(new CustomEvent("builder-simulate")),
     },
     renameLinked(n) { const clean = link.id && link.sig === saveSig(); rocketName = n; if (clean) link.sig = saveSig(); save(); update(); },
     unlink() { link = { id: null, own: false, sig: null }; save(); update(); },

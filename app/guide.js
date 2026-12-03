@@ -255,7 +255,7 @@
     col("After the flight", [
       "Check both eggs: cracks mean the flight doesn't count.",
       "Read the altimeter's apogee and flight time.",
-      "Write them down with the weather and the weight: logged flights make the next prediction better.",
+      "Log the flight on the Data tab (height, time, weight, weather). It tells you what nose weight and parachute to use next, and each flight makes the predictions better.",
       "Look over fins, cord and chute for damage before the next flight.",
     ], "after");
     sec.append(cols);

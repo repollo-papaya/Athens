@@ -24,7 +24,7 @@ Everything after Athens 1.0. Made for beginners, laid out for a computer first a
 - **Conditions page.** Fills in elevation, wind, humidity and temperature from the Open-Meteo forecast for the launch town, day and hour, or for this device's location. It warns about wind over 20 mph and about gusts.
 - **Design page.**
   - Links like `design.html#print` open that tab, and `#team` opens the team rocket.
-  - Tabs: Build, Fly, Auto design, Wood, 3D print, Guide. All six fit on a phone.
+  - Tabs: Build, Fly, Auto design, Wood, 3D print, Guide, Data. All seven fit on a phone.
   - **3D print tab.** "Tools for building" added next to the rocket parts:
     - fin-line marking ring (fin lines and the rail-button line)
     - line-and-square guide (draws fin lines and holds each fin square)
@@ -38,9 +38,10 @@ Everything after Athens 1.0. Made for beginners, laid out for a computer first a
     - build steps with this rocket's measurements (tube lengths, fin slot positions, ring positions, rail button positions, nose weight, CG)
     - a launch-day checklist and safety notes
     - tick-offs saved per rocket, and a print-friendly layout
-  - **Fly tab: flight log.**
-    - Each real flight is kept with the prediction at the time, the contest score and whether the eggs survived.
-    - The log downloads as a CSV in the team log's columns, for calibration.
+  - **Data tab (new).**
+    - **Launch log.** Each real flight is kept with the prediction at the time, the contest score, the parachute, the nose weight and whether the eggs survived. Download and import as CSV (the team log's columns plus extras), or load the team's 2025 flights.
+    - **What your launches say.** Real ÷ predicted height and time, a corrected prediction for the design on screen, and a chart of real against predicted apogee. With flights at different weights it learns the height each gram costs.
+    - **Between flights: what to change.** From the last flight's height and time: how many grams of nose weight to add or take out, and what parachute size gives 38.5 s (nearest standard size, or the exact size with a spill hole), with quick fixes at the field. One button puts the change on the design; another simulates it.
   - **More materials** for the builder:
     - tubes: Kraft phenolic, Blue Tube, carbon fiber
     - woods: lite plywood, spruce, pine

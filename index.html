@@ -78,7 +78,7 @@
   .targets .fine { font-size: 0.8125rem; color: var(--muted); }
 
   /* steps */
-  .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.9rem; grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr)); counter-reset: step; }
+  .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.9rem; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); counter-reset: step; }
   .step { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 1.1rem 1.15rem 1.15rem; display: flex; flex-direction: column; gap: 0.5rem; }
   .step .where { margin-top: auto; }
   .step .num { width: 2rem; height: 2rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font: 700 0.95rem/1 var(--font-display); }
@@ -159,7 +159,7 @@
   <section aria-labelledby="steps-h">
     <div class="section-head">
       <p class="eyebrow">How it works</p>
-      <h2 id="steps-h">Five steps from idea to launch</h2>
+      <h2 id="steps-h">Six steps from idea to a better flight</h2>
       <p>Each step is a page or a tab in the app. Your rocket carries over from one to the next, so you can go back and change anything.</p>
     </div>
     <ol class="steps">
@@ -168,6 +168,7 @@
       <li class="step"><span class="num">3</span><h3>Check it flies</h3><p>Pick a motor, check the contest rules, and simulate in OpenRocket for the height and flight time.</p><span class="where">Design &middot; Fly tab</span><a class="go" href="app/design.html#fly">Check and simulate &rarr;</a></li>
       <li class="step"><span class="num">4</span><h3>Make the parts</h3><p>Download fins, rings and bulkheads for the laser cutter, and a nose cone, transitions and shop tools for the 3D printer.</p><span class="where">Design &middot; Wood and 3D print tabs</span><a class="go" href="app/design.html#wood">Get the parts &rarr;</a></li>
       <li class="step"><span class="num">5</span><h3>Build and launch</h3><p>A shopping list, step-by-step build instructions and a launch-day checklist made for your rocket.</p><span class="where">Design &middot; Guide tab</span><a class="go" href="app/design.html#guide">Open the guide &rarr;</a></li>
+      <li class="step"><span class="num">6</span><h3>Log it and fly better</h3><p>Type in each flight&rsquo;s height and time. Athens tells you how much nose weight to add or take out and what parachute size to use next, and learns how far off its predictions run.</p><span class="where">Design &middot; Data tab</span><a class="go" href="app/design.html#data">Log a flight &rarr;</a></li>
     </ol>
   </section>
 
@@ -235,9 +236,9 @@ d = max(0, 37 &minus; t, t &minus; 40)</div>
           <li><span class="t">Automatic design<span class="d">Designs rockets from the team&rsquo;s parts with one motor per run, compares big tube on top and on the bottom, sizes fin tabs and rail guides.</span></span><span class="pill done">Done</span></li>
           <li><span class="t">Wood and 3D print<span class="d">DXF files for the laser cutter; STL files for a weight-bay nose, transitions and shop tools.</span></span><span class="pill done">Done</span></li>
           <li><span class="t">Build guide<span class="d">Shopping list, build steps and launch-day checklist for the rocket on screen.</span></span><span class="pill done">Done</span></li>
-          <li><span class="t">Worker and Firestore rules<span class="d"><code>sim/worker.py</code> runs simulation requests with OpenRocket. It runs only while someone starts it; the rules still need publishing.</span></span><span class="pill open">In progress</span></li>
+          <li><span class="t">Worker and Firestore rules<span class="d"><code>sim/worker.py</code> runs simulation requests with OpenRocket. It runs only while someone starts it. Rules published.</span></span><span class="pill open">In progress</span></li>
           <li><span class="t">Weather pre-fill<span class="d">The Conditions page fills elevation, wind, humidity and temperature from the Open-Meteo forecast for a town and hour.</span></span><span class="pill done">Done</span></li>
-          <li><span class="t">Flight logging<span class="d">First calibration fitted from the 2025 flight log; logging in the app not started.</span></span><span class="pill">Not started</span></li>
+          <li><span class="t">Flight logging<span class="d">Data tab: log flights with the prediction at the time, see real vs predicted, get between-flight nose weight and parachute changes, share as CSV.</span></span><span class="pill done">Done</span></li>
           <li><span class="t">AI assistant<span class="d">Removed for now; to come back later.</span></span><span class="pill">Later</span></li>
         </ul>
       </div>
