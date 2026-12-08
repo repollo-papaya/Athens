@@ -368,6 +368,25 @@ def tune(ev, team, d, max_flights=7):
                   f"{d['delay_s']:g} s delay (best is {p['optimum_delay_s']:.1f} s)")
 
 
+def keep_best(ranked, best_of, keep):
+    """The first `keep` of ranked (best first), making room for the best of every tube order.
+
+    A missing order takes the place of the worst design that is not itself the best of an order, so two
+    missing orders never overwrite each other. With fewer places than orders, the list grows to fit them.
+    """
+    must = [r for r in best_of.values() if r]
+    kept = ranked[:keep]
+    for r in must:
+        if any(r is k for k in kept):
+            continue
+        spare = next((i for i in range(len(kept) - 1, -1, -1) if not any(kept[i] is m for m in must)), None)
+        if spare is None:
+            kept.append(r)
+        else:
+            kept[spare] = r
+    return kept
+
+
 def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=None, progress=print, keep=5, motor_key=None):
     """Search; returns ranked designs (best first), all with ONE motor: motor_key, or the best one found."""
     team = json.loads(TEAM_DESIGN.read_text())
@@ -531,10 +550,7 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
 
     ranked = sorted(results, key=lambda r: (r["expected"], -(MASS_LIMIT_G - r["static"]["mass_with_motor_g"])))
     best_of = {k: next((r for r in ranked if r["d"]["order"] == k), None) for k in ORDER_LABEL}
-    kept = ranked[:keep]
-    for r in best_of.values():                          # keep the best of each tube order in the list
-        if r and r not in kept:
-            kept[-1] = r
+    kept = keep_best(ranked, best_of, keep)
     ranked = sorted(kept, key=lambda r: (r["expected"], -(MASS_LIMIT_G - r["static"]["mass_with_motor_g"])))
     progress(f"Done: {len(ranked)} designs from {ev.flights} OpenRocket flights in {time.time() - t0:.0f} s")
     out = []
@@ -577,7 +593,7 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
                             f"Fins: 1/16 in balsa, sized for {STABILITY_GOAL:g} cal before ballast; tried {', '.join(v['label'].lower() for v in FIN_SHAPES.values())}",
                             f"Tubes: tried {', '.join(v['label'].lower() for v in TUBE_LAYOUTS.values())}; BT-80 at least 12 in, rocket at least {LENGTH_MIN_MM:g} mm",
                             "Every fin has a through-the-wall tab to the motor mount, between the centering rings",
-                            f"Rail: front button on the BT-80; aft button on a BT-80 booster, or a {STANDOFF_GUIDE['mass_g']:g} g standoff rail guide (Apogee 13529) on a BT-70 booster",
+                            f"Rail: front button on the BT-80; {'aft button on a BT-80 booster, or ' if ALLOW_SECOND_T80 else ''}a {STANDOFF_GUIDE['mass_g']:g} g standoff rail guide (Apogee 13529) on a BT-70 booster",
                             "Thrust scaled to the NAR-tested impulse; flight calibrated with the team's 38 flights"]}
 
 
