@@ -690,6 +690,11 @@
         <label class="fld">Parachute<span class="box"><input id="fl-chute" type="number" inputmode="decimal" step="any" min="0" max="200"><span>in</span></span></label>
         <label class="fld">Nose weight<span class="box"><input id="fl-ballast" type="number" inputmode="decimal" step="any" min="0" max="400"><span>g</span></span></label>
         <label class="fld">Eggs<span class="box"><select id="fl-eggs"><option value="ok">Both unbroken</option><option value="cracked">Cracked or broken</option></select></span></label>
+        <label class="fld">Site elevation (optional)<span class="box"><input id="fl-elev" type="number" inputmode="decimal" step="any" min="-1500" max="15000" placeholder="e.g. 3740"><span>ft</span></span></label>
+        <label class="fld">Motor lot (optional)<span class="box"><input id="fl-lot" type="text" maxlength="40" placeholder="on the motor package"></span></label>
+        <label class="fld">Parachute model (optional)<span class="box"><input id="fl-chute-model" type="text" maxlength="60" placeholder="maker and model"></span></label>
+        <label class="fld">Altimeter (optional)<span class="box"><input id="fl-altimeter" type="text" maxlength="40" list="fl-altimeters" placeholder="which one flew"></span></label>
+        <datalist id="fl-altimeters"><option value="Perfectflite Pnut"><option value="Perfectflite Firefly"><option value="Jolly Logic Altimeter One"><option value="Jolly Logic Altimeter Two"></datalist>
         <label class="fld wide">Notes<span class="box"><input id="fl-notes" type="text" maxlength="200" placeholder="motor, delay, what you changed, how it flew"></span></label>
         <div class="actions wide"><button type="submit" class="btn primary" id="fl-add">Add flight</button><label class="check"><input type="checkbox" id="fl-share" checked> Share with the team</label><span class="note" id="fl-msg" role="status" aria-live="polite"></span></div>
       </form>

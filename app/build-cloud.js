@@ -285,7 +285,8 @@ $("auto-motor").addEventListener("change", fillAutoMotors);
 
 // ----- Team launch log (collection "flights"; the whole team can see them) -----
 const FLIGHT_KEYS = ["date", "apogee_ft", "time_s", "mass_g", "wind_mph", "temp_f", "eggs", "notes", "rocket", "length_in", "motor", "delay_s",
-  "chute_in", "ballast_g", "predicted_ft", "predicted_s", "predicted_ta"];
+  "chute_in", "ballast_g", "predicted_ft", "predicted_s", "predicted_ta",
+  "site_elevation_ft", "motor_lot", "chute_model", "altimeter"];
 window.athensCloud = {
   ready: () => !!user,
   async shareFlight(f) {

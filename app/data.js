@@ -313,7 +313,8 @@
     const rows = chrono().reverse().map(f => {
       const sc = score(f), off = f.predicted_ft > 0 ? f.apogee_ft - f.predicted_ft : null;
       const tr = h("tr");
-      const rk = td(f.rocket || "—", "nm", [f.eggs === "cracked" ? "eggs cracked: doesn't count" : null, f.motor, f.notes].filter(Boolean).join(" · "));
+      const rk = td(f.rocket || "—", "nm", [f.eggs === "cracked" ? "eggs cracked: doesn't count" : null, f.motor, f.motor_lot && `lot ${f.motor_lot}`, f.chute_model, f.altimeter,
+        f.site_elevation_ft != null ? `site ${f.site_elevation_ft} ft` : null, f.notes].filter(Boolean).join(" · "));
       if (f.cloud_id && !f.mine) rk.firstChild.after(h("span", "team", "team"));
       tr.append(td(f.date || "—"), rk,
         td(`${r0(f.apogee_ft)} ft`, Math.abs(f.apogee_ft - 800) <= 25 ? "good" : ""),
@@ -343,30 +344,35 @@
     e.preventDefault();
     const ap = num("fl-apogee"), t = num("fl-time");
     if (!(ap > 0) || !(t > 0)) { $("fl-msg").textContent = "Fill in the apogee and the flight time."; ($("fl-apogee").value ? $("fl-time") : $("fl-apogee")).focus(); return; }
+    const elev = num("fl-elev"), text = (id, n) => $(id).value.trim().slice(0, n);
+    if (elev != null && !okElevation(elev)) { $("fl-msg").textContent = "Site elevation must be -1,500 to 15,000 ft, or left empty."; $("fl-elev").focus(); return; }
     const D = design() || { s: {}, chutes: [], f: null, ballast: null, name: "", motor: "" };
     const p = D.f && D.f.predicted;
     const f = { date: $("fl-date").value || today(), apogee_ft: ap, time_s: t, mass_g: num("fl-mass") ?? (D.s.mass_with_motor_g ? r0(D.s.mass_with_motor_g) : null),
       wind_mph: num("fl-wind"), temp_f: num("fl-temp"), eggs: $("fl-eggs").value, notes: $("fl-notes").value.trim().slice(0, 200), rocket: D.name,
       length_in: D.s.length_mm ? r1(D.s.length_mm / IN) : null, motor: D.motor, delay_s: D.delay,
       chute_in: num("fl-chute") ?? (D.chutes.length ? r1(D.chutes[0].canopy_diameter_mm / IN) : null), ballast_g: num("fl-ballast") ?? (D.ballast != null ? r0(D.ballast) : null),
-      predicted_ft: p ? p.apogee_ft : null, predicted_s: p ? p.duration_s : null, predicted_ta: p ? p.time_to_apogee_s : null, added: Date.now() };
+      predicted_ft: p ? p.apogee_ft : null, predicted_s: p ? p.duration_s : null, predicted_ta: p ? p.time_to_apogee_s : null,
+      site_elevation_ft: elev, motor_lot: text("fl-lot", 40), chute_model: text("fl-chute-model", 60), altimeter: text("fl-altimeter", 40), added: Date.now() };
     flights.push(f); persist(); faTouched = false; all();
     if ($("fl-share").checked) shareOne(f);
     $("fl-msg").textContent = f.eggs === "cracked" ? "Logged. Cracked eggs mean the flight doesn't count: add padding round the eggs." :
       `Logged: score ${r0(score(f))}${f.predicted_ft ? `, ${Math.abs(r0(f.apogee_ft - f.predicted_ft))} ft ${f.apogee_ft >= f.predicted_ft ? "above" : "below"} the prediction` : " (simulate before the next flight to compare with a prediction)"}. See "Between flights" above for what to change.`;
-    for (const id of ["fl-apogee", "fl-time", "fl-mass", "fl-notes", "fl-chute", "fl-ballast"]) $(id).value = "";
+    for (const id of ["fl-apogee", "fl-time", "fl-mass", "fl-notes", "fl-chute", "fl-ballast", "fl-lot"]) $(id).value = "";   // the site, parachute and altimeter usually stay the same
   });
 
   // ---------------------------------------------------------------- CSV in and out
   const COLS = ["Launch #", "Temp", "Length", "Weight", "Altitude", "Time ", "Wind", "Date", "Rocket", "Motor", "Delay s", "Chute in", "Nose weight g",
-    "Predicted apogee ft", "Predicted time s", "Predicted time to apogee s", "Eggs", "Notes"];
+    "Predicted apogee ft", "Predicted time s", "Predicted time to apogee s", "Eggs", "Notes",
+    "Site elevation ft", "Motor lot", "Chute model", "Altimeter"];   // new columns go last, so older files still line up
   $("flog-csv").addEventListener("click", () => {
     const q = (v) => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const lines = chrono().map((f, i) => {
       const [y, m, d] = (f.date || "").split("-");
       return [`Launch ${i + 1}`, f.temp_f != null ? `${f.temp_f} F` : "", f.length_in != null ? `${f.length_in} in` : "", f.mass_g != null ? `${f.mass_g} g` : "", `${f.apogee_ft} ft`, `${f.time_s} sec`,
         f.wind_mph != null ? `${f.wind_mph} mph` : "", y ? `${m}/${d}/${y.slice(2)}` : "", f.rocket, f.motor, f.delay_s ?? "", f.chute_in ?? "", f.ballast_g ?? "",
-        f.predicted_ft ?? "", f.predicted_s ?? "", f.predicted_ta ?? "", f.eggs, f.notes].map(q).join(",");
+        f.predicted_ft ?? "", f.predicted_s ?? "", f.predicted_ta ?? "", f.eggs, f.notes,
+        f.site_elevation_ft ?? "", f.motor_lot, f.chute_model, f.altimeter].map(q).join(",");
     });
     const blob = new Blob([[COLS.join(","), ...lines].join("\n") + "\n"], { type: "text/csv" });
     const a = h("a"); a.href = URL.createObjectURL(blob); a.download = "athens launch log.csv"; document.body.append(a); a.click(); a.remove();
@@ -383,6 +389,7 @@
     return rows.filter(r => r.some(c => c.trim()));
   }
   const n0 = (s) => { const m = /-?\d+(\.\d+)?/.exec(s || ""); return m ? Number(m[0]) : null; };
+  const okElevation = (v) => v >= -1500 && v <= 15000;   // same limits as firestore.rules
   function importRows(text, rocketDefault) {
     const rows = parseCsv(text); if (rows.length < 2) return 0;
     const head = rows[0].map(x => x.trim().toLowerCase());
@@ -397,7 +404,10 @@
       const f = { date, apogee_ft: ap, time_s: t, mass_g: n0(get(r, "Weight")), wind_mph: n0(get(r, "Wind")), temp_f: n0(get(r, "Temp")), length_in: n0(get(r, "Length")),
         rocket: get(r, "Rocket") || rocketDefault || "", motor: get(r, "Motor"), delay_s: n0(get(r, "Delay s")), chute_in: n0(get(r, "Chute in")), ballast_g: n0(get(r, "Nose weight g")),
         predicted_ft: n0(get(r, "Predicted apogee ft")), predicted_s: n0(get(r, "Predicted time s")), predicted_ta: n0(get(r, "Predicted time to apogee s")),
-        eggs: /crack|broke/i.test(get(r, "Eggs")) ? "cracked" : "ok", notes: get(r, "Notes"), added: Date.now() + added };
+        eggs: /crack|broke/i.test(get(r, "Eggs")) ? "cracked" : "ok", notes: get(r, "Notes"),
+        site_elevation_ft: n0(get(r, "Site elevation ft").replace(/,/g, "")), motor_lot: get(r, "Motor lot").slice(0, 40), chute_model: get(r, "Chute model").slice(0, 60),
+        altimeter: get(r, "Altimeter").slice(0, 40), added: Date.now() + added };
+      if (f.site_elevation_ft != null && !okElevation(f.site_elevation_ft)) f.site_elevation_ft = null;
       if (flights.some(x => x.date === f.date && x.apogee_ft === f.apogee_ft && x.time_s === f.time_s && x.rocket === f.rocket)) continue;
       flights.push(f); added++;
     }

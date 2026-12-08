@@ -223,12 +223,14 @@ service cloud.firestore {
       return f is map
         && f.keys().hasAll(['apogee_ft', 'time_s'])
         && f.keys().hasOnly(['date', 'apogee_ft', 'time_s', 'mass_g', 'wind_mph', 'temp_f', 'eggs', 'notes', 'rocket', 'length_in',
-                             'motor', 'delay_s', 'chute_in', 'ballast_g', 'predicted_ft', 'predicted_s', 'predicted_ta'])
+                             'motor', 'delay_s', 'chute_in', 'ballast_g', 'predicted_ft', 'predicted_s', 'predicted_ta',
+                             'site_elevation_ft', 'motor_lot', 'chute_model', 'altimeter'])
         && inRange(f.apogee_ft, 1, 5000) && inRange(f.time_s, 1, 300)
         && optNum(f, 'mass_g', 0, 2000) && optNum(f, 'wind_mph', 0, 60) && optNum(f, 'temp_f', -40, 130)
         && optNum(f, 'length_in', 0, 200) && optNum(f, 'delay_s', 0, 30) && optNum(f, 'chute_in', 0, 200)
         && optNum(f, 'ballast_g', 0, 1000) && optNum(f, 'predicted_ft', 0, 5000) && optNum(f, 'predicted_s', 0, 300)
-        && optNum(f, 'predicted_ta', 0, 60)
+        && optNum(f, 'predicted_ta', 0, 60) && optNum(f, 'site_elevation_ft', -1500, 15000)
+        && optStr(f, 'motor_lot', 40) && optStr(f, 'chute_model', 60) && optStr(f, 'altimeter', 40)
         && optStr(f, 'date', 10) && optStr(f, 'notes', 200) && optStr(f, 'rocket', 80) && optStr(f, 'motor', 40)
         && (!('eggs' in f) || f.eggs in ['ok', 'cracked']);
     }
