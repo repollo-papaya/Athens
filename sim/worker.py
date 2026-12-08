@@ -37,8 +37,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG = Path(os.environ.get("ATHENS_WORKER_CONFIG", Path.home() / ".config" / "athens-worker.json"))
 COLLECTION = "sim_jobs"
-CHAT_COLLECTION = "design_chats"
-AUTO_COLLECTION = "auto_runs"      # automatic design runs (sim/autodesign.py)   # design chat requests (sim/designer.py)
+CHAT_COLLECTION = "design_chats"   # design chat requests (sim/designer.py)
+AUTO_COLLECTION = "auto_runs"      # automatic design runs (sim/autodesign.py)
+# The design chat (sim/designer.py) calls the paid Claude API, so it only runs when asked for.
+CHAT_ENABLED = os.environ.get("ATHENS_ENABLE_CHAT") == "1"
+MAX_OPEN_JOBS = 3                  # per person, pending or running, over every collection this worker serves
+STALE_RUNNING_S = 30 * 60          # a job "running" longer than this was left behind by a stopped worker (the longest run is 10 min)
 # Rockets the app may ask for. "ederance" is the team rocket as now built: ederance.ork
 # with a 29 mm motor mount (rockets/ederance-29mm.ork, made by sim/derive.py).
 ROCKETS = {"ederance": ROOT / "rockets" / "ederance-29mm.ork"}
@@ -163,6 +167,20 @@ class Store:
             raise RuntimeError(f"Could not list requests ({status}): {r}")
         return [x["document"] for x in r if "document" in x]
 
+    def open_jobs(self, uid: str, collection: str, limit: int = 20) -> int:
+        """How many of this person's requests are waiting or running (one read each, at least one)."""
+        field = lambda name, op, value: {"fieldFilter": {"field": {"fieldPath": name}, "op": op, "value": value}}
+        q = {"structuredQuery": {
+            "select": {"fields": [{"fieldPath": "status"}, {"fieldPath": "started_at"}]},
+            "from": [{"collectionId": collection}],
+            "where": {"compositeFilter": {"op": "AND", "filters": [
+                field("uid", "EQUAL", to_value(uid)), field("status", "IN", to_value(["pending", "running"]))]}},
+            "limit": limit}}
+        status, r = _http("POST", f"{self.base}:runQuery", q, self.s.id_token())
+        if status != 200:
+            raise RuntimeError(f"Could not count requests ({status}): {r}")
+        return sum(is_open({k: from_value(v) for k, v in x["document"].get("fields", {}).items()}) for x in r if "document" in x)
+
     def update(self, doc: dict, fields: dict, *, server_time: list[str] = (), if_unchanged: bool = False) -> bool:
         write = {
             "update": {"name": doc["name"], "fields": {k: to_value(v) for k, v in fields.items()}},
@@ -182,6 +200,36 @@ class Store:
 # ---------------------------------------------------------------------------
 # Jobs
 # ---------------------------------------------------------------------------
+
+def collections() -> list[str]:
+    """The collections this worker serves."""
+    return [COLLECTION] + ([CHAT_COLLECTION] if CHAT_ENABLED else []) + [AUTO_COLLECTION]
+
+
+def is_open(job: dict, now: datetime | None = None) -> bool:
+    """Waiting, or really running: not left "running" by a worker that was stopped in the middle."""
+    if job.get("status") != "running" or not job.get("started_at"):
+        return job.get("status") in ("pending", "running")
+    started = datetime.fromisoformat(str(job["started_at"]).replace("Z", "+00:00"))
+    return ((now or datetime.now(timezone.utc)) - started).total_seconds() < STALE_RUNNING_S
+
+
+def refuse_if_too_many(store: Store, doc: dict) -> bool:
+    """Fail this request if the person who sent it has more than MAX_OPEN_JOBS open (this one counts).
+
+    The rules only let a request go pending -> running -> failed, so it is claimed first.
+    """
+    uid = from_value(doc.get("fields", {}).get("uid", {"nullValue": None}))
+    count = sum(store.open_jobs(str(uid), c) for c in collections())
+    if count <= MAX_OPEN_JOBS:
+        return False
+    if store.update(doc, {"status": "running", "claimed_by": store.s.uid}, server_time=["started_at"], if_unchanged=True):
+        store.update(doc, {"status": "failed", "error": f"Skipped: you had {count} requests waiting or running, and the limit is "
+                                                        f"{MAX_OPEN_JOBS} at a time. Wait for the others to finish, then send this one again."},
+                     server_time=["finished_at"])
+        print(f"{doc['name'].rsplit('/', 1)[1]}: skipped, its sender has {count} open requests", flush=True)
+    return True
+
 
 MOTOR_MENU = ROOT / "data" / "motor_menu.json"
 MAX_TUBE_MM, MIN_TUBE_MM = 1500.0, 50.0
@@ -717,6 +765,16 @@ def handle(store: Store, orl, calibration, doc: dict) -> None:
         print(f"{job_id}: failed", flush=True)
 
 
+def poll(store: Store, orl, calibration) -> None:
+    """Look once in every collection and run what is waiting, oldest first."""
+    handlers = {COLLECTION: (5, handle), CHAT_COLLECTION: (2, handle_chat), AUTO_COLLECTION: (1, handle_auto)}
+    for collection in collections():
+        limit, run = handlers[collection]
+        for doc in sorted(store.pending(limit=limit, collection=collection), key=lambda d: d.get("createTime", "")):
+            if not refuse_if_too_many(store, doc):
+                run(store, orl, calibration, doc)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--register", action="store_true", help="create this computer's worker account")
@@ -733,7 +791,9 @@ def main() -> None:
     session = Session(cfg)
     store = Store(session)
     session.id_token()
-    print(f"Worker {session.uid} watching {cfg['projectId']}/{COLLECTION}", flush=True)
+    print(f"Worker {session.uid} watching {cfg['projectId']}: {', '.join(collections())}", flush=True)
+    if not CHAT_ENABLED:
+        print("Design chat is off (set ATHENS_ENABLE_CHAT=1 to turn it on; it uses paid Claude API calls).", flush=True)
 
     from openrocket import load_calibration, open_openrocket
     calibration = load_calibration(ROOT / "data" / "calibration.json")
@@ -743,12 +803,7 @@ def main() -> None:
     with open_openrocket() as orl:
         while True:
             try:
-                for doc in store.pending():
-                    handle(store, orl, calibration, doc)
-                for doc in store.pending(limit=2, collection=CHAT_COLLECTION):
-                    handle_chat(store, orl, calibration, doc)
-                for doc in store.pending(limit=1, collection=AUTO_COLLECTION):
-                    handle_auto(store, orl, calibration, doc)
+                poll(store, orl, calibration)
             except RuntimeError as e:
                 print(f"error: {e}", flush=True)
             if args.once:
