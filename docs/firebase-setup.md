@@ -61,6 +61,37 @@ interrupted before its delete step, a TTL policy removes the document later:
 **Firestore Database > Time-to-live > Create policy**, collection group
 `connection_tests`, timestamp field `expireAt`.
 
+## App Check (optional second lock)
+
+The rules decide **who** may use the database. App Check adds **from where**: the website proves with
+reCAPTCHA Enterprise that a request comes from the real site and not from a script using the public API key.
+It is built into the app and switched off.
+
+Turn it on:
+
+1. Google Cloud console, same project: enable the **reCAPTCHA Enterprise API** and create a **website** key
+   (score-based, no checkbox) for the domain `repollo-papaya.github.io`.
+2. Firebase console: **App Check > Apps > your web app > reCAPTCHA Enterprise**, paste the site key, save.
+3. In [`firebase-config.js`](../firebase-config.js) set `enabled: true` and paste the same key into
+   `recaptchaEnterpriseSiteKey`. Publish the site.
+4. Use the app for a few days, then look at **App Check > APIs > Cloud Firestore**. The team's browser traffic
+   should show as verified.
+
+On your own computer (`localhost`), the browser console prints a debug token the first time. Register it under
+**App Check > Apps > Manage debug tokens**, and keep it private.
+
+### Enforcement
+
+**Enforce** (App Check > APIs > Cloud Firestore) makes Firestore refuse every request without App Check.
+
+> **Do not press Enforce for Cloud Firestore yet: it stops the simulation worker.** `sim/worker.py` talks to
+> Firestore as an ordinary account and sends no App Check token, so every check, claim and result would be
+> refused. The worker first needs either a Google service account (those requests skip App Check, and the
+> rules) or an App Check token of its own. Until then keep step 4's monitoring and rely on the team list.
+
+When the worker is ready: press Enforce, wait up to 15 minutes, then test a simulation from the app. **Unenforce**
+in the same place undoes it.
+
 ## Next
 
 When the connection test passes, the next steps are Google sign-in with an

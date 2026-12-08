@@ -3,13 +3,26 @@
 // Signing in uses a Google account (a pop-up window). What an account may do is decided by the team
 // allowlist in firestore.rules, not here. Signed out, the builder still works on this computer:
 // only the things that need the database (simulate, save, team designs, team log) wait for a sign-in.
-import { firebaseConfig } from "../firebase-config.js";
+import { firebaseConfig, appCheckConfig } from "../firebase-config.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app = initializeApp(firebaseConfig);
+
+// App Check has to start before the first database or sign-in request. A problem here is logged, not fatal:
+// until enforcement is on, Firebase accepts requests without it.
+if (appCheckConfig.enabled && appCheckConfig.recaptchaEnterpriseSiteKey) {
+  try {
+    // On a developer's own computer reCAPTCHA can't vouch for the site; this prints a debug token in the
+    // browser console to register under App Check > Apps > Manage debug tokens.
+    if (["localhost", "127.0.0.1"].includes(location.hostname)) self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+    const { initializeAppCheck, ReCaptchaEnterpriseProvider } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check.js");
+    initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(appCheckConfig.recaptchaEnterpriseSiteKey), isTokenAutoRefreshEnabled: true });
+  } catch (err) { console.error("App Check did not start:", err); }
+}
+
 export const auth = getAuth(app);
 export const db = getFirestore(app);
 

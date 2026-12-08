@@ -129,7 +129,7 @@
 </main>
 
 <script type="module">
-  import { firebaseConfig } from "./firebase-config.js";
+  import { firebaseConfig, appCheckConfig } from "./firebase-config.js";
 
   const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
   const runBtn = document.getElementById("run");
@@ -184,7 +184,11 @@
       import(SDK + "firebase-auth.js"),
       import(SDK + "firebase-firestore.js"),
     ]);
-    const firebaseApp = app.initializeApp(firebaseConfig);
+    const firebaseApp = app.getApps()[0] || app.initializeApp(firebaseConfig);
+    if (appCheckConfig.enabled && appCheckConfig.recaptchaEnterpriseSiteKey) {
+      const ac = await import(SDK + "firebase-app-check.js");
+      ac.initializeAppCheck(firebaseApp, { provider: new ac.ReCaptchaEnterpriseProvider(appCheckConfig.recaptchaEnterpriseSiteKey), isTokenAutoRefreshEnabled: true });
+    }
     sdk = { auth, fs, authInstance: auth.getAuth(firebaseApp), db: fs.getFirestore(firebaseApp) };
     return sdk;
   }
