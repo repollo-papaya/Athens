@@ -68,7 +68,9 @@
   .appnav { display: flex; align-items: center; gap: 1rem; font-size: 0.875rem; }
   .appnav a { color: var(--muted); text-decoration: none; }
   .appnav a[aria-current="page"] { color: var(--fg); font-weight: 500; }
-  @media (max-width: 520px) { .appnav .who { display: none; } }
+  .appnav button.secondary { white-space: nowrap; }
+  .appbar .wrap { max-width: 48rem; }
+  @media (max-width: 520px) { .appnav .who { display: none; } .appnav { gap: 0.6rem; } }
   .who { font: 400 0.75rem/1.3 var(--font-mono); color: var(--muted); text-align: right; min-width: 0; overflow-wrap: anywhere; }
 
   main.wrap { padding-block: 2rem 4rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
@@ -173,7 +175,8 @@
       <a href="../">Home</a>
       <a href="./" aria-current="page">Conditions</a>
       <a href="design.html">Design</a>
-      <span class="who" id="who">Connecting&hellip;</span>
+      <span class="who" id="who">Not signed in</span>
+      <button type="button" class="secondary" id="sign-in" hidden>Sign in with Google</button>
     </nav>
   </div>
 </header>
@@ -248,7 +251,7 @@
     <div class="table-wrap">
       <table>
         <thead><tr><th>Saved</th><th>Elevation</th><th>Wind</th><th>Humidity</th><th>Temp</th><th><span class="sr-only">Simulate</span></th></tr></thead>
-        <tbody id="rows"><tr><td colspan="6" class="empty">Loading&hellip;</td></tr></tbody>
+        <tbody id="rows"><tr><td colspan="6" class="empty">Sign in with Google to see and save conditions.</td></tr></tbody>
       </table>
     </div>
   </section>
@@ -256,11 +259,9 @@
 
 <script src="weather.js"></script>
 <script type="module">
-  import { firebaseConfig } from "../firebase-config.js";
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-  import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+  import { db, watchSignIn, explainAuth, DENIED } from "./firebase.js";
   import {
-    getFirestore, collection, addDoc, getDocFromServer, getDocsFromServer,
+    collection, addDoc, getDocFromServer, getDocsFromServer,
     query, where, limit, serverTimestamp, onSnapshot
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
@@ -280,9 +281,6 @@
   const QUALIFICATION_TARGET_FT = 800;      // ARC 2027 qualification target
   const DURATION_WINDOW_S = [37, 40];       // ARC 2027 duration window
 
-  const app = initializeApp(firebaseConfig);
-  const auth = getAuth(app);
-  const db = getFirestore(app);
   let user = null;
 
   function setStatus(text, isError) {
@@ -293,11 +291,11 @@
   function explain(err) {
     const code = (err && err.code) || "";
     if (code === "permission-denied")
-      return "The database refused the request. The latest rules from firestore.rules may not be published yet.";
+      return DENIED;
     if (code === "unavailable")
       return "Could not reach the database. Check your connection and try again.";
     if (code.startsWith("auth/"))
-      return "Could not sign in (" + code + "). Check that anonymous sign-in is enabled in Firebase.";
+      return explainAuth(err);
     return (code ? code + ": " : "") + ((err && err.message) || String(err));
   }
 
@@ -334,8 +332,10 @@
   const when = (ts) => ts && ts.toDate ? ts.toDate().toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "—";
 
   async function loadRecent(highlightId) {
+    const asked = user;
     try {
       const snap = await getDocsFromServer(query(collection(db, "launch_conditions"), where("uid", "==", user.uid), limit(50)));
+      if (user !== asked) return;   // signed out, or switched account, while loading
       const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }))
         .sort((a, b) => (b.created_at?.toMillis?.() ?? 0) - (a.created_at?.toMillis?.() ?? 0))
         .slice(0, 10);
@@ -428,7 +428,7 @@
   }
 
   async function simulate(weather, conditionsId) {
-    if (!user) return;
+    if (!user) { setStatus("Sign in with Google to run a simulation.", true); return; }
     if (stopWatching) stopWatching();
     clearTimeout(waitTimer);
     simEl.hidden = false;
@@ -504,19 +504,19 @@
     }
   });
 
-  onAuthStateChanged(auth, async (u) => {
-    if (!u) return;
-    user = u;
-    whoEl.textContent = "Guest " + u.uid.slice(0, 6);
-    saveBtn.disabled = false;
-    setStatus("");
-    await loadRecent();
-  });
-
-  signInAnonymously(auth).catch((err) => {
-    whoEl.textContent = "Not connected";
-    setStatus(explain(err), true);
-    rowsEl.innerHTML = '<tr><td colspan="6" class="empty">Not connected to the database.</td></tr>';
+  watchSignIn({
+    button: document.getElementById("sign-in"), who: whoEl,
+    onError: (text) => setStatus(text, true),
+    onChange(u) {
+      user = u;
+      saveBtn.disabled = !u;
+      if (u) { setStatus(""); loadRecent(); return; }
+      if (stopWatching) { stopWatching(); stopWatching = null; }
+      clearTimeout(waitTimer);
+      simEl.hidden = true; savedEl.hidden = true;
+      setStatus("Sign in with Google to save. The Design page works without signing in.");
+      rowsEl.innerHTML = '<tr><td colspan="6" class="empty">Sign in with Google to see and save conditions.</td></tr>';
+    },
   });
 </script>
 </body>

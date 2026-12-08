@@ -426,7 +426,7 @@
   try { hidden = new Set(JSON.parse(localStorage.getItem("athens-flights-hidden") || "[]")); } catch {}
   const saveHidden = () => { try { localStorage.setItem("athens-flights-hidden", JSON.stringify([...hidden])); } catch {} };
   const denied = (err) => err && err.code === "permission-denied"
-    ? "The database refused: publish the latest firestore.rules (they add the team launch log)." : (err && err.message) || String(err);
+    ? "the database refused. This Google account may not be on the team list in firestore.rules, or the latest rules are not published." : (err && err.message) || String(err);
   async function shareOne(f) {
     if (!C() || f.cloud_id) return false;
     try { f.cloud_id = await C().shareFlight(f); f.mine = true; persist(); teamStatus(); return true; }
@@ -457,7 +457,7 @@
   function teamStatus() {
     const el = $("flog-team"), sb = $("flog-sync");
     sb.hidden = !C();
-    if (!C()) { el.textContent = "Connecting to the team log…"; return; }
+    if (!C()) { el.textContent = "Signed out: flights are kept on this computer. Sign in with Google (top right) to see and share the team log."; return; }
     const unshared = flights.filter(f => !f.cloud_id && f.rocket !== "Ederance (2025 season)");
     el.replaceChildren(teamNote ? teamNote + " " : "");
     if (unshared.length) el.append(btn(`Share ${unshared.length} flight${unshared.length === 1 ? "" : "s"} not in the team log`, "btn plain small", async () => {
@@ -467,6 +467,7 @@
   }
   $("flog-sync").addEventListener("click", () => sync(true));
   addEventListener("cloud-ready", () => { teamStatus(); sync(true); });
+  addEventListener("cloud-signed-out", () => { teamNote = ""; teamStatus(); });
 
   // ---------------------------------------------------------------- wiring
   for (const id of ["fa-apogee", "fa-time"]) $(id).addEventListener("input", () => { if (!faTouched) { faTouched = true; snapBase(null); } field(); });
