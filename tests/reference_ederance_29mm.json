@@ -1,0 +1,13 @@
+{
+  "what": "The original rockets/ederance-29mm.ork flown in OpenRocket 24.12 with no gusts and no calibration. The rocket rebuilt from designs/ederance-29mm.json must reach the same apogee.",
+  "launch": {
+    "elevation_ft": 3740.0,
+    "wind_mph": 5.0,
+    "humidity_pct": 25.0,
+    "temperature_f": 70.0,
+    "turbulence_pct": 0.0
+  },
+  "apogee_ft": 907.5,
+  "liftoff_mass_g": 486.5,
+  "tolerance_ft": 2.0
+}

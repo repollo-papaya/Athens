@@ -58,6 +58,14 @@ records its `calibration_id`; `--no-calibration` simulates the design exactly as
 
 Only JSON goes to stdout; OpenRocket's logs go to stderr.
 
+## Tests
+
+    python -m unittest discover tests
+
+`tests/test_checks.py` needs no Java. `tests/test_openrocket.py` rebuilds the team rocket from
+`designs/ederance-29mm.json`, flies it, and checks the apogee is within 2 ft of the original `.ork`'s
+(`tests/reference_ederance_29mm.json`).
+
 ## Running simulations from the app
 
 The app's **Simulate** buttons write a request to Firestore (`sim_jobs`), and **Auto design** writes one to
