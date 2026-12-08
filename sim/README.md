@@ -59,13 +59,14 @@ Only JSON goes to stdout; OpenRocket's logs go to stderr.
 
 ## Running simulations from the app
 
-The app's **Simulate** buttons (on the launch-conditions page) write a request to
-Firestore (`sim_jobs`). A worker running `worker.py` on a laptop or VM picks it up,
+The app's **Simulate** buttons write a request to Firestore (`sim_jobs`), and **Auto design** writes one to
+`auto_runs`. Only people signed in with a Google account on the team list (`isTeam()` in `firestore.rules`) can send
+them. A worker running `worker.py` on a laptop or VM picks it up,
 runs OpenRocket with the team rocket and the calibration, and writes the result back.
 The app shows it live.
 
 ```
-app (browser) --request--> Firestore sim_jobs <--watch / claim / result-- worker.py (OpenRocket)
+app (Google sign-in) --request--> Firestore sim_jobs, auto_runs <--check every 20 s / claim / result-- worker.py (OpenRocket)
 ```
 
 Set up a worker once per computer, after the Setup steps above:
@@ -74,18 +75,31 @@ Set up a worker once per computer, after the Setup steps above:
 python sim/worker.py --register
 ```
 
+Anonymous sign-in must be on in the Firebase console while you run this, and can be turned off
+straight after (docs/firebase-setup.md, step 3).
+
 This creates the worker's own Firebase account and saves its sign-in key in
 `~/.config/athens-worker.json`. That file is private: it never goes in the repo. The
-command prints a **worker ID**. Add it to `isWorker()` in `firestore.rules` and
-publish the rules. Only listed workers can claim requests or write results, so
+command prints a **worker ID**. Add it to `isWorker()` in the Firebase console's copy of the
+rules and publish (the repository's copy keeps a placeholder). The worker has no email address and is
+not on the team list: it can read, claim and finish requests, and nothing else. Only listed workers can claim requests or write results, so
 nobody can fake a result.
 
 Run it:
 
 ```bash
-python sim/worker.py           # keep running; checks every 3 s
+python sim/worker.py           # keep running; checks every 20 s
 python sim/worker.py --once    # handle what is waiting, then stop
 ```
+
+| Setting | Default | What it does |
+|---|---|---|
+| `--interval`, or `ATHENS_POLL_S` | 20 s | Time between checks. Each check costs one Firestore read per collection even when nothing is waiting: 8,640 a day at 20 s with two collections, of 50,000 free. The worker prints its number when it starts. |
+| `ATHENS_ENABLE_CHAT=1` | off | Also serve `design_chats`. Each chat makes paid Claude API calls. |
+| `ATHENS_WORKER_API_KEY` | the key in `firebase-config.js` | The worker's own API key, needed once the web key only works from the website. |
+| `ATHENS_WORKER_CONFIG` | `~/.config/athens-worker.json` | Where the worker's sign-in key is kept. |
+
+One person can have 3 requests waiting or running. With more, the worker marks the oldest as failed and says why.
 
 If nothing is running, requests wait as "Queued" and the app says no worker has
 picked them up.
@@ -175,7 +189,8 @@ Claude only writes data in fixed schemas; every number in the answer comes from 
 simulator. Requests use the server-side refusal fallback and prompt caching. Each
 request is 2-3 model calls.
 
-The worker needs an Anthropic API key: set `ANTHROPIC_API_KEY` on its computer (or
+The worker only looks for chats when it is started with `ATHENS_ENABLE_CHAT=1`. It also needs an Anthropic API key
+(set a monthly spend limit on it in the Anthropic console first): set `ANTHROPIC_API_KEY` on its computer (or
 log in with `ant auth login`), then restart it.
 
 ## Simulation inputs are set here, not taken from the .ork
