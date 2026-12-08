@@ -322,25 +322,32 @@ def size_airframe(ev, team, d):
 
 
 def tune(ev, team, d, max_flights=7):
-    """Nose ballast for apogee, parachute for duration, delay nearest the optimum."""
+    """Nose ballast for apogee, parachute for duration, delay nearest the optimum.
+
+    Returns (design, its own flight, None), or a reason in the third place when the design can't be used.
+    """
     d = json.loads(json.dumps(d))
     T = ev.target
     s = ev.static(make_spec(team, d), d["motor"])
     headroom = MASS_LIMIT_G - EGG_MARGIN_G - s["mass_with_motor_g"]
     slope = -1.1                                       # ft per gram, refined from the flights
     last = None
+
+    def check(d, p):
+        """(apogee error, short with no ballast left to take out, duration inside the window, best available delay)"""
+        err = p["apogee_ft"] - T
+        return (err, err < -3 and d["ballast_g"] <= 0.5, DURATION_WINDOW[0] + 0.3 <= p["duration_s"] <= DURATION_WINDOW[1] - 0.3,
+                nearest_delay(d["motor"], p["optimum_delay_s"]))
+
     for i in range(max_flights):
         p = ev.fly(make_spec(team, d), d["motor"])
         if last is not None and abs(d["ballast_g"] - last[0]) > 0.5:
             slope = min(-0.2, (p["apogee_ft"] - last[1]) / (d["ballast_g"] - last[0]))
         last = (d["ballast_g"], p["apogee_ft"])
-        err = p["apogee_ft"] - T
-        weak = err < -3 and d["ballast_g"] <= 0.5          # short with no ballast: nothing left to take out
+        err, weak, dur_ok, new_delay = check(d, p)
         if weak and err < -WEAK_MARGIN_FT:
             return d, p, f"too weak: {p['apogee_ft']:.0f} ft with no ballast"
         descent = p["duration_s"] - p["time_to_apogee_s"]
-        dur_ok = DURATION_WINDOW[0] + 0.3 <= p["duration_s"] <= DURATION_WINDOW[1] - 0.3
-        new_delay = nearest_delay(d["motor"], p["optimum_delay_s"])
         if (abs(err) <= 4 or weak) and dur_ok and new_delay == d["delay_s"]:
             return d, p, None
         want = 0.0 if weak else d["ballast_g"] - err / slope
@@ -352,7 +359,13 @@ def tune(ev, team, d, max_flights=7):
             goal = DURATION_GOAL - p["time_to_apogee_s"]
             d["chute_mm"] = r1(min(1500, max(200, d["chute_mm"] * goal / descent)))   # descent time grows with canopy diameter
         d["delay_s"] = new_delay
-    return d, p, None
+    # Out of flights, and the loop changed the design after its last one: fly what is being returned.
+    p = ev.fly(make_spec(team, d), d["motor"])
+    err, weak, dur_ok, new_delay = check(d, p)
+    if (abs(err) <= 4 or (weak and err >= -WEAK_MARGIN_FT)) and dur_ok and new_delay == d["delay_s"]:
+        return d, p, None
+    return d, p, (f"did not converge in {max_flights + 1} flights: {p['apogee_ft']:.0f} ft, {p['duration_s']:.1f} s, "
+                  f"{d['delay_s']:g} s delay (best is {p['optimum_delay_s']:.1f} s)")
 
 
 def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=None, progress=print, keep=5, motor_key=None):
