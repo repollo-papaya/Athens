@@ -32,7 +32,7 @@ GOOD_ENOUGH_SCORE = 20.0      # stop refining when a rule-passing design scores 
 RULES_2027 = """ARC 2027 (American Rocketry Challenge) parameters:
 - Qualification target 800 ft apogee; Finals targets are between 775 and 825 ft (not 800).
 - Flight duration window 37-40 s (launch to landing).
-- Score (assumed from past years; lower is better): |apogee - target| ft + 4 x seconds outside 37-40 s.
+- Score (rules 4.5 and 4.6; lower is better): |apogee - target| ft + 4 x seconds outside 37-40 s.
 - At least 650 mm long; at most 650 g at liftoff including the motor; single stage; at most 80 N-s total impulse;
   ARC-approved motors only.
 - Airframe (rule 4.3): at least two body-tube diameters, one a T-80 (66 mm) tube at least 12 in long; every other

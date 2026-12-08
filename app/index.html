@@ -410,7 +410,7 @@
     simResultsEl.replaceChildren(
       cell("Apogee", n(r.apogee_ft, 0) + " ft", `${altErr >= 0 ? "+" : ""}${n(altErr, 0)} ft from ${target}`, Math.abs(altErr) <= 25 ? "good" : "off"),
       cell("Duration", n(r.duration_s) + " s", inWindow ? `inside ${lo}–${hi} s` : `window is ${lo}–${hi} s`, inWindow ? "good" : "off"),
-      cell("Score", n(r.score?.total), "lower is better (assumed formula)"),
+      cell("Score", n(r.score?.total), "lower is better (ARC 2027 rules 4.5 and 4.6)"),
       cell("Stability off rail", n(r.stability_off_rail_cal, 2) + " cal", "min in flight " + n(r.min_stability_cal, 2), r.stability_off_rail_cal >= 1 ? "good" : "off"),
       cell("Speed off rail", n(r.velocity_off_rail_fps, 0) + " ft/s", "", r.velocity_off_rail_fps >= 45 ? "good" : "off"),
       cell("Peak acceleration", n(r.max_acceleration_g) + " g"),

@@ -740,7 +740,7 @@
    "total": 60.4,
    "altitude_error_ft": 25.7,
    "duration_error_s": 8.67,
-   "formula": "abs(apogee_ft - target_apogee_ft) + 4 * duration_error_s (assumed; confirm 2027 rules)"
+   "formula": "abs(apogee_ft - target_apogee_ft) + 4 * duration_error_s (ARC 2027 rules 4.5 and 4.6)"
   },
   "target_apogee_ft": 800.0
  }
