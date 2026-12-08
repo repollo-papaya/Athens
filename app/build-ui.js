@@ -823,7 +823,7 @@
     if (tubes.length && !big) add("must", "Add a BT-80 (T-80) tube for the eggs", "ARC needs one T-80 tube at least 12 in long.", "Add BT-80", () => addPart("my_bt80"));
     else if (big && big.length_mm < 304.8) add("must", `${big.name} must be at least 12 in`, `It is ${len(big.length_mm)}.`, "Set to 12 in", () => commit(() => { byId(big.id).length_mm = 305; }, big.id));
     if (s.mass_with_motor_g > 650) add("must", `Remove at least ${fmt(s.mass_with_motor_g - 650, 0)} g`, `ARC's limit is 650 g at liftoff; this is ${fmt(s.mass_with_motor_g, 0)} g.`);
-    else if (s.mass_with_motor_g > 634) add("should", `Only ${fmt(650 - s.mass_with_motor_g, 0)} g under the 650 g limit`, "Two large eggs can weigh up to 16 g more than average.");
+    else if (s.mass_with_motor_g > 642) add("should", `Only ${fmt(650 - s.mass_with_motor_g, 0)} g under the 650 g limit`, "ARC eggs are 55–63 g each, so two can weigh up to 8 g more than an average pair (59 g each).");
 
     // stability
     if (s.stability_cal != null && nose && fins) {

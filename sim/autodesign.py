@@ -45,7 +45,7 @@ MOTOR_MENU = ROOT / "data" / "motor_menu.json"
 TEAM_DESIGN = ROOT / "designs" / "ederance-29mm.json"
 
 MASS_LIMIT_G = 650.0
-EGG_MARGIN_G = 16.0          # two large eggs can weigh 16 g more than average
+EGG_MARGIN_G = 8.0           # rule 4.4: eggs are 55-63 g each, so two are at most 2 x (63 - 59) = 8 g over a 59 g average
 LENGTH_MIN_MM = 650.0
 T80_MIN_MM = 304.8           # 12 in
 DURATION_WINDOW = (37.0, 40.0)
