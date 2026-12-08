@@ -15,7 +15,15 @@
   "cp_mach": 0.3,
   "stability_cal": 1.4,
   "stability_pct": 12.1,
-  "airframe_length_mm": 765.65
+  "airframe_length_mm": 765.65,
+  "fin_flutter": {
+   "velocity_fps": 661.3,
+   "fins": "Freeform Fin Set",
+   "material": "Basswood",
+   "shear_modulus_psi": 33359.0,
+   "shear_modulus_of": "balsa",
+   "method": "NACA TN 4197 eq. 18"
+  }
  },
  "motors": [
   {

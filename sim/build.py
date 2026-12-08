@@ -232,6 +232,11 @@ def build_rocket(rocket, spec: dict) -> None:
         comp.setAxialOffset(_m(c.get("axial_offset_mm") or 0))
         if c.get("finish_key") and hasattr(comp, "setFinish"):
             comp.setFinish(Finish.valueOf(c["finish_key"]))
+        if c["type"] in FIN_TYPES and c.get("material"):
+            # The name only, for the flutter estimate; the part's mass is set below, so the density does nothing.
+            Material = jpype.JClass("info.openrocket.core.material.Material")
+            old = comp.getMaterial()
+            comp.setMaterial(Material.newMaterial(old.getType(), str(c["material"])[:60], old.getDensity(), True))
         if c["type"] in FIN_TYPES and c.get("tab_height_mm"):
             comp.setTabHeight(_m(c["tab_height_mm"]))
             comp.setTabLength(_m(min(float(c.get("tab_length_mm") or 0), float(comp.getLength()) * 1000)))

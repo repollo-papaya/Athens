@@ -47,6 +47,7 @@
   const STAGE = new Set(["NoseCone", "BodyTube", "Transition"]);
   const CONTAINER = new Set(["BodyTube", "NoseCone", "Transition", "InnerTube", "TubeCoupler"]);
   const OUTSIDE = new Set(["TrapezoidFinSet", "EllipticalFinSet", "FreeformFinSet", "RailButton", "LaunchLug"]);
+  const FLUTTER_WARN = 0.8;   // same as FLUTTER_WARN_FRACTION in sim/design.py
   const isFins = (c) => /FinSet$/.test(c.type);
   const TUBES = { "BT-5": [13.82, 0.31], "BT-20": [18.73, 0.41], "BT-50": [24.8, 0.5], "BT-55": [33.7, 0.5], "BT-60": [41.6, 0.5],
                   "BT-70": [56.32, 0.47], "BT-80": [66.04, 0.53], "29 mm mount": [30.7, 0.8] };
@@ -845,6 +846,14 @@
     if (tubes.length && !names.some(n => n.includes("altimeter"))) add("should", "Add the altimeter", "ARC needs an approved altimeter on board.", "Add altimeter", () => { if (big) selected = big.id; addPart("my_alt"); });
     // flight
     const f = view.flight;
+    const flutter = f && s.fin_flutter, vmax = f && f.predicted.max_velocity_fps;
+    if (flutter && vmax > FLUTTER_WARN * flutter.velocity_fps) {
+      const pct = Math.round(100 * vmax / flutter.velocity_fps), asBalsa = flutter.shear_modulus_of === "balsa" && !/balsa/i.test(flutter.material);
+      add("should", `Fins may flutter: top speed is ${pct}% of the estimated flutter speed`,
+        `${fmt(vmax, 0)} ft/s in this flight; ${flutter.fins} (${flutter.material}) may start to shake at about ${fmt(flutter.velocity_fps, 0)} ft/s and could break. ` +
+        `Keep it under ${100 * FLUTTER_WARN}%: thicker, shorter (less tall) or stiffer fins. This is a rough estimate (NACA TN 4197)` +
+        (asBalsa ? `, worked out as if the fins were balsa, so the real limit is higher.` : "."));
+    }
     if (f) {
       const p = f.predicted, err = p.apogee_ft - f.target_apogee_ft, sens = f.sensitivity || { apogee_ft_per_10g: -11, duration_s_per_10g: -0.9 };
       if (Math.abs(err) > 15) {
