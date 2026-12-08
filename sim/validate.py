@@ -43,6 +43,29 @@ def stats(errors: list[float], actual: list[float]) -> dict:
     }
 
 
+def uncertainty(rows: list[dict], chute_cd_scale: float) -> dict:
+    """How far single flights scatter around the calibrated simulator. robust.py draws its launch days from this.
+
+    For each flight: the parachute drag scale that would give its real descent rate (time from apogee to the
+    ground per foot of height, which goes with the square root of drag). Using the rate keeps a flight that
+    was simply too high or too low out of the parachute's number; that is the apogee residual.
+    """
+    scales = []
+    for r in rows:
+        real = (r["actual_duration_s"] - r["sim_time_to_apogee_s"]) / r["actual_apogee_ft"]
+        sim = (r["sim_duration_s"] - r["sim_time_to_apogee_s"]) / r["sim_apogee_ft"]
+        scales.append(chute_cd_scale * (real / sim) ** 2)
+    residuals = [r["actual_apogee_ft"] - r["sim_apogee_ft"] for r in rows]
+    n = len(rows)
+    sd_scale, sd_apogee = statistics.stdev(scales), statistics.stdev(residuals)
+    return {
+        "what": "flight-to-flight standard deviations after the fit; mean_se is how well the average itself is known",
+        "chute_cd_scale_sd": round(sd_scale, 3), "chute_cd_scale_mean_se": round(sd_scale / math.sqrt(n), 3),
+        "apogee_residual_sd_ft": round(sd_apogee, 1), "apogee_residual_mean_ft": round(statistics.mean(residuals), 1),
+        "apogee_residual_mean_se_ft": round(sd_apogee / math.sqrt(n), 1), "n": n,
+    }
+
+
 def simulate_flight(orl, ork: Path, f: dict, elevation: float, humidity_pct: float, rail_length_ft: float,
                     chute_cd_scale: float):
     from openrocket import Launch, configure
@@ -87,6 +110,7 @@ def run(ork: Path, elevations: list[float], humidity_pct: float, rail_length_ft:
                     "temperature_f": f["temperature_f"], "wind_mph": f["wind_mph"], "weight_g": f["weight_g"],
                     "actual_apogee_ft": f["apogee_ft"], "sim_apogee_ft": round(s.apogee * FT_PER_M, 1),
                     "actual_duration_s": f["duration_s"], "sim_duration_s": round(s.flight_time, 2),
+                    "sim_time_to_apogee_s": round(s.time_to_apogee, 2),
                 })
             for r in rows:
                 r["apogee_error_ft"] = round(r["sim_apogee_ft"] - r["actual_apogee_ft"], 1)
@@ -139,7 +163,12 @@ def main() -> None:
                             "rail_length_ft": args.rail_length_ft, "motor": "design motor configuration",
                             "weight": "measured pad weight, motor included"},
             "after_fit": {"apogee": block["apogee"], "duration": block["duration"]},
+            "uncertainty": uncertainty(block["flights"], report["chute_cd_scale"]),
         }
+        # Which other rocket files the calibration covers is the team's decision: keep it when refitting the same rocket.
+        old = json.loads(CALIBRATION.read_text()) if CALIBRATION.exists() else {}
+        if old.get("rocket") == args.ork.name:
+            calibration |= {k: old[k] for k in ("applies_to", "applies_to_note") if k in old}
         CALIBRATION.write_text(json.dumps(calibration, indent=2) + "\n")
         print(f"Wrote {CALIBRATION.relative_to(CALIBRATION.parent.parent)}: chute_cd_scale {report['chute_cd_scale']}\n",
               file=sys.stderr)

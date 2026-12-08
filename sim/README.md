@@ -9,7 +9,7 @@ Python tools that drive **OpenRocket 24.12** headless through
 | `components.py` | Looks up the team's parts list (`data/components.csv`) in OpenRocket's parts catalogue and checks it against a design |
 | `openrocket.py` | Starts OpenRocket with its parts catalogue connected, and sets **every** simulation option from our inputs |
 | `flights.py` | Parses the team's flight log (`data/flights_2025_raw.csv`), flagging every assumption |
-| `validate.py` | Simulates each real flight and compares; `--fit` writes the calibration (`data/calibration.json`) |
+| `validate.py` | Simulates each real flight and compares; `--fit` writes the calibration and its uncertainty (`data/calibration.json`) |
 | `design.py` | Exports a design (every part, CG, CP, stability, fin-flutter speed by NACA TN 4197, motor, predicted flight) as JSON for the app's design view (`app/design.html`) |
 | `designer.py` | Design chat: Claude proposes candidate designs, the worker simulates each, Claude recommends one |
 | `motor_menu.py` | Builds `data/motor_menu.json`, the app's motor dropdown: every ARC 2027 approved motor with its usable delays |

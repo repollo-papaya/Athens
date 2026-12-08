@@ -79,7 +79,14 @@ class Day:
 
 
 def spreads(calibration: dict) -> dict:
-    """How far real flights scatter around the simulator: apogee in ft, parachute drag as a fraction."""
+    """How far real flights scatter around the simulator: apogee in ft, parachute drag as a fraction.
+
+    From the calibration's "uncertainty" (validate.py --fit stores it), or estimated for a file without one.
+    """
+    u = calibration.get("uncertainty")
+    if u:
+        return {"apogee_sd_ft": float(u["apogee_residual_sd_ft"]), "chute_cd_rel_sd": float(u["chute_cd_scale_sd"]) / float(calibration["chute_cd_scale"]),
+                "source": f"{calibration['calibration_id']}, {u['n']} flights"}
     after = calibration["after_fit"]
     # Descent time goes with the square root of drag, so a duration error of x% is a drag error of about 2x%.
     descent_s = 31.5
