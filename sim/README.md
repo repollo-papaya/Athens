@@ -160,8 +160,9 @@ between the centering rings (`tab_spot`, the same rule as the builder's `RB.tabS
 all reach the rail: front button on the BT-80, and on the BT-70 booster the Apogee 13529 conformal standoff rail guide (3.4 g, 4.9 mm standoff). A rocket up to 25 ft short
 with no ballast is kept; its score shows the cost. The two steadiest variants per motor are tuned: nose ballast (apogee), parachute
 diameter (duration) and the ejection delay, with a few secant steps. Each motor's steadiest variant
-is tuned first and the motor with the best expected score is kept; the rest of the designs are that
-motor's next steadiest variants. Ranked by score plus a quarter of the 0-10 mph apogee spread, then
+is tuned first and the motor with the best robust score is kept; the rest of the designs are that
+motor's next steadiest variants. Ranked by **robust score (single flight + wind penalty)**: the score of one
+flight plus a quarter of the 0-10 mph apogee spread. It is not an average over many launch days. Then
 weight margin. Fins are 1/16 in balsa.
 The app's **Auto design** tab sends an `auto_runs` request; the worker runs it and returns the ranked
 part lists, which open in the builder or save to the team's designs.

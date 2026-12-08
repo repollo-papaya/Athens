@@ -180,23 +180,25 @@ function autoStatus(state, label, note) {
   const pill = $("auto-status"); pill.hidden = !label; pill.className = "pill " + (state || ""); pill.textContent = label || "";
   $("auto-note").textContent = note || "";
 }
+const ROBUST = "robust score (single flight + wind penalty)";
+const robustOf = x => x.robust_score ?? x.expected_score;   // runs saved before the rename have expected_score
 function renderAuto(r) {
   $("auto-results").hidden = false;
   const one = r.motor ? (r.motor_mode === "chosen" ? `All with the motor you picked, ${r.motor}. ` : `All with the best motor found, ${r.motor}. `) : "";
   $("auto-summary").textContent = r.message ? r.message :
     `${r.designs.length} designs that reach ${B().alt(r.target_apogee_ft)} from ${r.flights} OpenRocket flights in ${fmt(r.seconds, 0)} s. ${one}` +
-    `Fin shapes and tube lengths were varied, always with one BT-80 section (rule 4.3). Every fin has a through-the-wall tab; every rail button reaches the rail. Best first: score plus what a wind forecast off by 2½ mph would cost, then weight margin.`;
+    `Fin shapes and tube lengths were varied, always with one BT-80 section (rule 4.3). Every fin has a through-the-wall tab; every rail button reaches the rail. Best first by ${ROBUST}: the score of one flight plus what a wind forecast off by 2½ mph would cost, then weight margin.`;
   const orders = r.tube_orders || [];
   $("auto-orders-box").hidden = orders.length < 2;   // one tube order: nothing to compare
   $("auto-orders").replaceChildren(...orders.map(o => el("li", o.best ? "on" : "",
     el("strong", "", `${o.best ? "✓ " : ""}${o.label}`), el("br"),
     o.failed ? `Didn't work with this motor: ${o.failed}.` :
-      `Best: score ${fmt(o.score)} (expected ${fmt(o.expected_score)}) · ${B().alt(o.apogee_ft)} · ${fmt(o.mass_g, 0)} g · ${fmt(o.stability_cal, 2)} cal · ` +
+      `Best: score ${fmt(o.score)} (${ROBUST} ${fmt(robustOf(o))}) · ${B().alt(o.apogee_ft)} · ${fmt(o.mass_g, 0)} g · ${fmt(o.stability_cal, 2)} cal · ` +
       (o.wind_spread_ft != null ? `${fmt(o.wind_spread_ft, 0)} ft wind spread` : "wind not checked"))));
   const choice = r.motor_choice || [];
   $("auto-choice-box").hidden = !choice.length;
   $("auto-choice").replaceChildren(...choice.map(c => el("li", c.chosen ? "on" : "",
-    `${c.chosen ? "✓ " : ""}${c.motor}: expected score ${fmt(c.expected_score)} · ${B().alt(c.apogee_ft)} · ${fmt(c.mass_g, 0)} g · ` +
+    `${c.chosen ? "✓ " : ""}${c.motor}: ${ROBUST} ${fmt(robustOf(c))} · ${B().alt(c.apogee_ft)} · ${fmt(c.mass_g, 0)} g · ` +
     (c.wind_spread_ft != null ? `${fmt(c.wind_spread_ft, 0)} ft wind spread` : "wind not checked"))));
   $("auto-list").replaceChildren(...r.designs.map(d => {
     const m = d.metrics;
