@@ -11,8 +11,8 @@ How it searches
   1. Screen: every approved motor flies once in a baseline rocket; motors that can't reach the
      target, or would need the rocket to go over the mass limit, are dropped.
   2. Shape: for the most promising motors, every fin shape (swept, clipped delta, rectangular,
-     elliptical, four fins) and tube layout is tried: big tube on top (short, standard and long BT-80
-     and BT-70) and big tube on the bottom (BT-80 payload, BT-70 waist, BT-80 booster).
+     elliptical, four fins) and tube layout is tried: short, standard and long BT-80 over BT-70.
+     (Layouts with a second BT-80 at the bottom break rule 4.3 and are off: ALLOW_SECOND_T80.)
      Every fin has a through-the-wall tab between the centering rings; the rail buttons all reach the
      rail (a standoff rail guide on a BT-70 booster).
      Each variant's fins are sized for the same stability, it flies in calm air and in 10 mph wind,
@@ -72,15 +72,23 @@ FIN_SHAPES = {
 # Tube layouts. "big_top": nose, BT-80 payload, BT-80 to BT-70 transition, BT-70 booster (the team's rocket).
 # "coke": the same nose and BT-80 payload, then 80 to 70, a BT-70 waist, 70 to 80 and a BT-80 booster, so the
 # bottom tube is the big one. Eggs stay in the BT-80 payload in both (their protectors don't fit a BT-70).
+# ARC 2027 rule 4.3: every tube section other than the main 66 mm one must be at least 9 mm different from it. The
+# "coke" layouts have two 66 mm sections, so they are illegal and left out unless this is turned on.
+ALLOW_SECOND_T80 = False
 TUBE_LAYOUTS = {
     "standard":     {"label": "Standard tubes", "order": "big_top", "bt80_mm": 330.0, "booster_extra_mm": 0.0},
     "short":        {"label": "Short payload tube", "order": "big_top", "bt80_mm": 310.0, "booster_extra_mm": 0.0},
     "long_payload": {"label": "Long payload tube", "order": "big_top", "bt80_mm": 400.0, "booster_extra_mm": 0.0},
     "long_booster": {"label": "Long booster tube", "order": "big_top", "bt80_mm": 330.0, "booster_extra_mm": 80.0},
+}
+SECOND_T80_LAYOUTS = {
     "coke_short":   {"label": "BT-80 bottom, short BT-70 waist", "order": "coke", "bt80_mm": 310.0, "waist_mm": 60.0, "booster_extra_mm": 0.0},
     "coke_long":    {"label": "BT-80 bottom, long BT-70 waist", "order": "coke", "bt80_mm": 330.0, "waist_mm": 150.0, "booster_extra_mm": 0.0},
 }
-ORDER_LABEL = {"big_top": "Big tube on top: BT-80 over BT-70", "coke": "Big tube on the bottom: BT-80, BT-70 waist, BT-80 booster"}
+ORDER_LABEL = {"big_top": "Big tube on top: BT-80 over BT-70"}
+if ALLOW_SECOND_T80:
+    TUBE_LAYOUTS |= SECOND_T80_LAYOUTS
+    ORDER_LABEL["coke"] = "Big tube on the bottom: BT-80, BT-70 waist, BT-80 booster"
 STANDOFF_MM = BT80[0] - BT70[0]     # Apogee 13529 conformal standoff rail guide: on a BT-70 it reaches the rail like a button on BT-80
 STANDOFF_GUIDE = {"type": "RailButton", "name": "Standoff rail guide (Apogee 13529)", "outer_diameter_mm": 9.7, "inner_diameter_mm": 8.0,
                   "height_mm": round(9.7 + STANDOFF_MM, 2), "base_height_mm": round(2 + STANDOFF_MM, 2), "flange_height_mm": 2.0, "screw_height_mm": 0.0,
@@ -413,7 +421,7 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
     #    ballast; the steadiest variants that still fit under the mass limit go on to tuning.
     top = good[:1] if fixed else good[:6]
     variants = [(s_, l_) for s_ in FIN_SHAPES for l_ in TUBE_LAYOUTS if (s_, l_) != ("swept", "standard")]
-    # the big-tube-on-the-bottom layouts first (so the two tube orders always get compared), then one change at a time, then both
+    # any big-tube-on-the-bottom layouts first (so the two tube orders always get compared), then one change at a time, then both
     variants.sort(key=lambda v: (TUBE_LAYOUTS[v[1]]["order"] != "coke" or v[0] != "swept", (v[1] != "standard") + (v[0] != "swept")))
 
     def wind_spread(d, e):
@@ -496,7 +504,7 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
     #    orders can be compared), then its next steadiest variants
     have = {r["d"]["order"] for r in results}
     opts = chosen["options"]
-    first = [next((o for o in opts if o["d"]["order"] == k), None) for k in ("big_top", "coke") if k not in have]
+    first = [next((o for o in opts if o["d"]["order"] == k), None) for k in ORDER_LABEL if k not in have]
     first = [o for o in first if o]
     opts[:] = first + [o for o in opts if o not in first]
     for o in list(opts):

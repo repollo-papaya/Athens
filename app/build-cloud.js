@@ -185,9 +185,9 @@ function renderAuto(r) {
   const one = r.motor ? (r.motor_mode === "chosen" ? `All with the motor you picked, ${r.motor}. ` : `All with the best motor found, ${r.motor}. `) : "";
   $("auto-summary").textContent = r.message ? r.message :
     `${r.designs.length} designs that reach ${B().alt(r.target_apogee_ft)} from ${r.flights} OpenRocket flights in ${fmt(r.seconds, 0)} s. ${one}` +
-    `Fin shapes, tube lengths and which tube is bigger (BT-80 on top, or on the bottom with a BT-70 waist) were varied. Every fin has a through-the-wall tab; every rail button reaches the rail. Best first: score plus what a wind forecast off by 2½ mph would cost, then weight margin.`;
+    `Fin shapes and tube lengths were varied, always with one BT-80 section (rule 4.3). Every fin has a through-the-wall tab; every rail button reaches the rail. Best first: score plus what a wind forecast off by 2½ mph would cost, then weight margin.`;
   const orders = r.tube_orders || [];
-  $("auto-orders-box").hidden = !orders.length;
+  $("auto-orders-box").hidden = orders.length < 2;   // one tube order: nothing to compare
   $("auto-orders").replaceChildren(...orders.map(o => el("li", o.best ? "on" : "",
     el("strong", "", `${o.best ? "✓ " : ""}${o.label}`), el("br"),
     o.failed ? `Didn't work with this motor: ${o.failed}.` :

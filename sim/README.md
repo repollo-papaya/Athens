@@ -150,14 +150,14 @@ Ids are the export's component ids for the unchanged design. The worker checks e
 Designs rockets on its own for the ARC goals, from the team's parts, with OpenRocket in the loop:
 uses ONE motor for every design in a run: the one picked in the app (`motor_key`), or the best one
 found. It screens every approved motor (one flight each), then on the six best motors tries five fin shapes
-(swept, clipped delta, rectangular, elliptical, four fins) and six tube layouts: big tube on top
-(short, standard and long BT-80 over BT-70) and big tube on the bottom (BT-80 payload, short or long
-BT-70 waist, BT-80 booster), each with fins sized for 1.3 cal before ballast and flown in calm air and
-10 mph wind. The best of each tube order is kept in the results (`tube_orders` compares them; one
-that can't work with the motor says why). Every fin has a through-the-wall tab to the motor mount,
+(swept, clipped delta, rectangular, elliptical, four fins) and four tube layouts (short, standard and
+long BT-80 over BT-70). Two more layouts with a second BT-80 at the bottom are switched off
+(`ALLOW_SECOND_T80 = False`): ARC rule 4.3 wants every tube section other than the main 66 mm one at
+least 9 mm different from it. Each variant gets fins sized for 1.3 cal before ballast and is flown in calm air and
+10 mph wind. If both tube orders are allowed, the best of each is kept in the results (`tube_orders`
+compares them; one that can't work with the motor says why). Every fin has a through-the-wall tab to the motor mount,
 between the centering rings (`tab_spot`, the same rule as the builder's `RB.tabSpot`). Rail buttons
-all reach the rail: front button on the BT-80, aft button on a BT-80 booster or, on a BT-70 booster,
-the Apogee 13529 conformal standoff rail guide (3.4 g, 4.9 mm standoff). A rocket up to 25 ft short
+all reach the rail: front button on the BT-80, and on the BT-70 booster the Apogee 13529 conformal standoff rail guide (3.4 g, 4.9 mm standoff). A rocket up to 25 ft short
 with no ballast is kept; its score shows the cost. The two steadiest variants per motor are tuned: nose ballast (apogee), parachute
 diameter (duration) and the ejection delay, with a few secant steps. Each motor's steadiest variant
 is tuned first and the motor with the best expected score is kept; the rest of the designs are that

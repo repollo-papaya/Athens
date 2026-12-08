@@ -760,14 +760,14 @@
   function rules() {
     const s = S(), comps = view.components, out = [];
     const tubes = comps.filter(c => c.type === "BodyTube");
-    const big = tubes.filter(t => Math.abs(2 * t.outer_radius_mm - 66) <= 0.8), others = tubes.filter(t => !big.includes(t));
+    const { t80: big, others, ok: othersOk } = RB.tubeRule(tubes);
     const m = motorEntry(), add = (state, text, detail) => out.push({ state, text, detail });
     add(s.airframe_length_mm >= 650 ? "pass" : "fail", "At least 650 mm (25.6 in) long", len(s.airframe_length_mm));
     add(s.mass_with_motor_g <= 650 ? "pass" : "fail", "No more than 650 g at liftoff", `${fmt(s.mass_with_motor_g, 0)} g`);
     add(m && m.total_impulse_ns <= 80 ? "pass" : "fail", "Approved motor, no more than 80 N·s", m ? `${m.manufacturer} ${m.designation}, ${fmt(m.total_impulse_ns, 1)} N·s` : "no motor");
     add(view.motors.length && view.motors[0].fits ? "pass" : "fail", "Motor fits the motor mount", view.motors.length ? `${fmt(view.motors[0].diameter_mm, 0)} mm motor` : "no motor mount");
     add(big.some(t => t.length_mm >= 304.8) ? "pass" : "fail", "A T-80 (66 mm) tube at least 12 in long", big.length ? big.map(t => len(t.length_mm)).join(", ") : "none");
-    add(tubes.length >= 2 && others.every(t => Math.abs(2 * t.outer_radius_mm - 66) >= 9) ? "pass" : "fail", "Other tubes at least 9 mm different from T-80",
+    add(othersOk ? "pass" : "fail", "Every other tube at least 9 mm different from the main T-80 (rule 4.3)",
         others.map(t => len(2 * t.outer_radius_mm)).join(", ") || "no second tube");
     add(comps.some(c => c.type === "Parachute") ? "pass" : "fail", "Recovery by parachute", "");
     add(s.stability_cal >= 1 ? "pass" : "warn", "Stable: at least 1.0 cal (safety)", s.stability_cal == null ? "add fins" : `${fmt(s.stability_cal, 2)} cal`);
@@ -817,7 +817,9 @@
       const t = tubes[tubes.length - 1], need = 650 - s.airframe_length_mm + 5;
       add("must", `Make it ${len(need)} longer`, `ARC needs at least 650 mm; this is ${len(s.airframe_length_mm)}.`, "Lengthen", () => commit(() => { byId(t.id).length_mm = Math.round((t.length_mm + need) * 10) / 10; }, t.id));
     }
-    const big = tubes.filter(t => Math.abs(2 * t.outer_radius_mm - 66) <= 0.8).sort((a, b) => b.length_mm - a.length_mm)[0];
+    const tr = RB.tubeRule(tubes), big = tr.t80.slice().sort((a, b) => b.length_mm - a.length_mm)[0];
+    if (big) for (const t of tr.bad) add("must", tr.t80.includes(t) ? `${t.name} is a second T-80 tube` : `${t.name} is too close in size to the T-80`,
+      `ARC rule 4.3: every tube section other than the main 66 mm one must be at least 9 mm bigger or smaller across. This one is ${len(2 * t.outer_radius_mm)}. A BT-70 (${len(56.32)}) is allowed.`);
     if (tubes.length && !big) add("must", "Add a BT-80 (T-80) tube for the eggs", "ARC needs one T-80 tube at least 12 in long.", "Add BT-80", () => addPart("my_bt80"));
     else if (big && big.length_mm < 304.8) add("must", `${big.name} must be at least 12 in`, `It is ${len(big.length_mm)}.`, "Set to 12 in", () => commit(() => { byId(big.id).length_mm = 305; }, big.id));
     if (s.mass_with_motor_g > 650) add("must", `Remove at least ${fmt(s.mass_with_motor_g - 650, 0)} g`, `ARC's limit is 650 g at liftoff; this is ${fmt(s.mass_with_motor_g, 0)} g.`);

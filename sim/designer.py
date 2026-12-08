@@ -35,8 +35,8 @@ RULES_2027 = """ARC 2027 (American Rocketry Challenge) parameters:
 - Score (assumed from past years; lower is better): |apogee - target| ft + 4 x seconds outside 37-40 s.
 - At least 650 mm long; at most 650 g at liftoff including the motor; single stage; at most 80 N-s total impulse;
   ARC-approved motors only.
-- Airframe: at least two body-tube diameters, one a T-80 (66 mm) tube at least 12 in long; every other tube at
-  least 9 mm different in diameter.
+- Airframe (rule 4.3): at least two body-tube diameters, one a T-80 (66 mm) tube at least 12 in long; every other
+  tube section at least 9 mm different in diameter from it, so there is never a second T-80 section.
 - Payload: two large eggs, 55-63 g each, any orientation. Recovery by one or more parachutes, all parts tethered.
 - Safety (not a rule): stability at least 1.0 caliber; about 1-3 cal is the comfortable range."""
 
@@ -169,8 +169,8 @@ def candidate_to_changes(c: dict) -> dict:
 def rules_check(design: dict, menu_keys: set[str], motor_key: str | None, base_motor_key: str | None) -> list[dict]:
     S = design["summary"]
     tubes = [c for c in design["components"] if c["type"] == "BodyTube"]
-    t80 = [t for t in tubes if abs(2 * t["outer_radius_mm"] - 66) <= 0.8]
-    others = [t for t in tubes if t not in t80]
+    from build import tube_rule
+    tr = tube_rule(tubes)
     impulse = sum(m["total_impulse_ns"] for m in design["motors"])
     key = motor_key or base_motor_key
     checks = [
@@ -178,8 +178,8 @@ def rules_check(design: dict, menu_keys: set[str], motor_key: str | None, base_m
         ("At most 650 g at liftoff", S["mass_with_motor_g"] <= 650),
         ("At most 80 N-s", impulse <= 80.5),
         ("Approved motor", key in menu_keys if key else False),
-        ("T-80 tube at least 12 in", any(t["length_mm"] >= 304.8 for t in t80)),
-        ("Other tubes at least 9 mm different", len(tubes) >= 2 and all(abs(2 * t["outer_radius_mm"] - 66) >= 9 for t in others)),
+        ("T-80 tube at least 12 in", any(t["length_mm"] >= 304.8 for t in tr["t80"])),
+        ("Every other tube at least 9 mm different from the main T-80", tr["ok"]),
         ("Parachute recovery", any(c["type"] == "Parachute" for c in design["components"])),
         ("Stable (at least 1.0 cal)", S["stability_cal"] >= 1.0),
     ]
