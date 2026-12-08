@@ -55,7 +55,7 @@ async function simulate() {
       weather: w, target_apogee_ft: 800, spec_json: sig, ...(id ? { conditions_id: id } : {}),
     });
     setStatus("", "Queued", "");
-    waitTimer = setTimeout(() => $("run-note").textContent = "Still waiting: the simulation computer (the worker) seems to be off. Ask whoever runs it to start it (python sim/worker.py); this request stays in the queue and runs as soon as it's on.", 20000);
+    waitTimer = setTimeout(() => $("run-note").textContent = "Still waiting: the simulation computer (the worker) seems to be off. Ask whoever runs it to start it (python sim/worker.py); this request stays in the queue and runs as soon as it's on.", 60000);   // the worker looks every 20 s
     stopWatching = onSnapshot(ref, (snap) => {
       const job = snap.data(); if (!job) return;
       if (job.status !== "pending") clearTimeout(waitTimer);
@@ -246,7 +246,7 @@ async function startAuto() {
     });
     autoStatus("", "Queued", "Waiting for the simulation worker…");
     let started = false;
-    const slow = setTimeout(() => { if (!started) autoStatus("", "Queued", "Still waiting: the simulation computer (the worker) seems to be off. Ask whoever runs it to start it (python sim/worker.py); this run stays in the queue and starts as soon as it's on."); }, 25000);
+    const slow = setTimeout(() => { if (!started) autoStatus("", "Queued", "Still waiting: the simulation computer (the worker) seems to be off. Ask whoever runs it to start it (python sim/worker.py); this run stays in the queue and starts as soon as it's on."); }, 60000);
     autoWatch = onSnapshot(ref, (snap) => {
       const job = snap.data(); if (!job) return;
       if (job.status !== "pending") { started = true; clearTimeout(slow); }

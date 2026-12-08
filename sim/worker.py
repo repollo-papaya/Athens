@@ -14,7 +14,8 @@ Set up once per computer:
 
 Run:
 
-    python sim/worker.py               # keep running, check every 3 s
+    python sim/worker.py               # keep running, check every 20 s
+    python sim/worker.py --interval 60 # check less often (or set ATHENS_POLL_S=60)
     python sim/worker.py --once        # handle what is waiting, then stop
 
 Only workers listed in firestore.rules can claim requests or write results.
@@ -41,6 +42,9 @@ CHAT_COLLECTION = "design_chats"   # design chat requests (sim/designer.py)
 AUTO_COLLECTION = "auto_runs"      # automatic design runs (sim/autodesign.py)
 # The design chat (sim/designer.py) calls the paid Claude API, so it only runs when asked for.
 CHAT_ENABLED = os.environ.get("ATHENS_ENABLE_CHAT") == "1"
+DEFAULT_POLL_S = 20.0              # one round of checks this often; a check that finds nothing still costs one read
+MIN_POLL_S = 5.0
+FREE_READS_PER_DAY = 50_000        # Firestore's free (Spark) plan
 MAX_OPEN_JOBS = 3                  # per person, pending or running, over every collection this worker serves
 STALE_RUNNING_S = 30 * 60          # a job "running" longer than this was left behind by a stopped worker (the longest run is 10 min)
 # Rockets the app may ask for. "ederance" is the team rocket as now built: ederance.ork
@@ -52,7 +56,10 @@ def firebase_config() -> dict:
     """apiKey and projectId from firebase-config.js, the same values the web app uses."""
     text = (ROOT / "firebase-config.js").read_text()
     import re
-    return {k: re.search(k + r':\s*"([^"]+)"', text).group(1) for k in ("apiKey", "projectId")}
+    cfg = {k: re.search(k + r':\s*"([^"]+)"', text).group(1) for k in ("apiKey", "projectId")}
+    # Once the web key only works from the website (docs/firebase-setup.md), the worker needs a key of its own.
+    cfg["apiKey"] = os.environ.get("ATHENS_WORKER_API_KEY") or cfg["apiKey"]
+    return cfg
 
 
 def _http(method: str, url: str, body=None, token: str | None = None, form: bool = False):
@@ -765,6 +772,11 @@ def handle(store: Store, orl, calibration, doc: dict) -> None:
         print(f"{job_id}: failed", flush=True)
 
 
+def idle_reads_per_day(interval_s: float, n_collections: int) -> int:
+    """Firestore reads a day used just by looking: one per collection per round, even when nothing is waiting."""
+    return round(86400 / interval_s * n_collections)
+
+
 def poll(store: Store, orl, calibration) -> None:
     """Look once in every collection and run what is waiting, oldest first."""
     handlers = {COLLECTION: (5, handle), CHAT_COLLECTION: (2, handle_chat), AUTO_COLLECTION: (1, handle_auto)}
@@ -779,8 +791,11 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--register", action="store_true", help="create this computer's worker account")
     ap.add_argument("--once", action="store_true", help="handle waiting requests, then stop")
-    ap.add_argument("--interval", type=float, default=3.0, help="seconds between checks (default 3)")
+    ap.add_argument("--interval", type=float, default=float(os.environ.get("ATHENS_POLL_S", DEFAULT_POLL_S)),
+                    help=f"seconds between checks (default {DEFAULT_POLL_S:g}, or ATHENS_POLL_S; at least {MIN_POLL_S:g})")
     args = ap.parse_args()
+    if not args.interval >= MIN_POLL_S:
+        ap.error(f"--interval must be at least {MIN_POLL_S:g} s")
     cfg = firebase_config()
     if args.register:
         register(cfg)
@@ -794,6 +809,12 @@ def main() -> None:
     print(f"Worker {session.uid} watching {cfg['projectId']}: {', '.join(collections())}", flush=True)
     if not CHAT_ENABLED:
         print("Design chat is off (set ATHENS_ENABLE_CHAT=1 to turn it on; it uses paid Claude API calls).", flush=True)
+
+    if not args.once:
+        reads = idle_reads_per_day(args.interval, len(collections()))
+        print(f"Checking {len(collections())} collections every {args.interval:g} s: about {reads:,} Firestore reads a day when idle, "
+              f"{reads / FREE_READS_PER_DAY:.0%} of the free {FREE_READS_PER_DAY:,} (each running worker adds this much; jobs and the app's own reads come on top)."
+              + (" WARNING: over the free limit; use a longer --interval." if reads > FREE_READS_PER_DAY else ""), flush=True)
 
     from openrocket import load_calibration, open_openrocket
     calibration = load_calibration(ROOT / "data" / "calibration.json")
