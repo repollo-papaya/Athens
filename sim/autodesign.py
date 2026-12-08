@@ -264,9 +264,9 @@ class Evaluator:
 
     def fly(self, spec, entry, wind_mph=None) -> dict:
         from build import TEMPLATE
-        from openrocket import Launch
+        from dataclasses import replace
         from simulate import run_with
-        launch = self.launch if wind_mph is None else Launch(self.launch.elevation_ft, wind_mph, self.launch.humidity_pct, self.launch.temperature_f)
+        launch = self.launch if wind_mph is None else replace(self.launch, wind_mph=wind_mph)
         r = run_with(self.orl, TEMPLATE, launch, calibration=self.cal, target_apogee_ft=self.target, doc=self._doc(spec, entry),
                      listeners=[self.motor(entry)[1]])
         self.flights += 1
@@ -303,8 +303,8 @@ def variant_label(d):
     return f"{FIN_SHAPES[d['shape']]['label']} fins, {TUBE_LAYOUTS[d['layout']]['label'].lower()}"
 
 
-def size_airframe(ev, team, d):
-    """Shortest legal airframe, then the smallest fins that give STABILITY_GOAL with no ballast."""
+def size_airframe(ev, team, d, stability_goal=STABILITY_GOAL):
+    """Shortest legal airframe, then the smallest fins that give stability_goal (calibers) with no ballast."""
     d = json.loads(json.dumps(d))
     s = ev.static(make_spec(team, d), d["motor"])
     if s["airframe_length_mm"] < LENGTH_MIN_MM:
@@ -314,7 +314,7 @@ def size_airframe(ev, team, d):
         mid = (lo + hi) / 2
         d["fins"]["span"] = round(mid, 1)
         s = ev.static(make_spec(team, d), d["motor"])
-        if s["stability_cal"] >= STABILITY_GOAL:
+        if s["stability_cal"] >= stability_goal:
             hi = mid
         else:
             lo = mid
@@ -388,8 +388,12 @@ def keep_best(ranked, best_of, keep):
     return kept
 
 
-def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=None, progress=print, keep=5, motor_key=None):
-    """Search; returns ranked designs (best first), all with ONE motor: motor_key, or the best one found."""
+def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=None, progress=print, keep=5, motor_key=None,
+        stability_goal=STABILITY_GOAL):
+    """Search; returns ranked designs (best first), all with ONE motor: motor_key, or the best one found.
+
+    stability_goal: the fins are sized for this many calibers at rest, with no ballast.
+    """
     team = json.loads(TEAM_DESIGN.read_text())
     menu = json.loads(MOTOR_MENU.read_text())["motors"]
     payload = payload or {"egg_g": 59.0, "protector_g": 15.0, "altimeter_g": 7.0}
@@ -445,7 +449,7 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
         if left() < budget_s * 0.45 and any("sized" in y for y in good):
             good = [y for y in good if "sized" in y]
             break
-        x["d"], x["static"] = size_airframe(ev, team, x["d"])
+        x["d"], x["static"] = size_airframe(ev, team, x["d"], stability_goal)
         x["headroom_g"] = MASS_LIMIT_G - EGG_MARGIN_G - x["static"]["mass_with_motor_g"]
         x["sized"] = True
 
@@ -473,7 +477,7 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
             if left() < budget_s * stop_shape:
                 break
             e = x["entry"]
-            d, s = size_airframe(ev, team, base_choices(e, payload, *v))
+            d, s = size_airframe(ev, team, base_choices(e, payload, *v), stability_goal)
             headroom = MASS_LIMIT_G - EGG_MARGIN_G - s["mass_with_motor_g"]
             calm, spread = wind_spread(d, e)
             tried += 1
@@ -592,7 +596,7 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
                               for k in ORDER_LABEL for f in [failed.get((ce["key"], k))] if f and not best_of.get(k)],
             "assumptions": [f"Two eggs of {payload['egg_g']:g} g in {payload['protector_g']:g} g protectors and a {payload['altimeter_g']:g} g altimeter",
                             f"Keeps {EGG_MARGIN_G:g} g under {MASS_LIMIT_G:g} g for egg weight variation",
-                            f"Fins: 1/16 in balsa, sized for {STABILITY_GOAL:g} cal before ballast; tried {', '.join(v['label'].lower() for v in FIN_SHAPES.values())}",
+                            f"Fins: 1/16 in balsa, sized for {stability_goal:g} cal before ballast; tried {', '.join(v['label'].lower() for v in FIN_SHAPES.values())}",
                             f"Tubes: tried {', '.join(v['label'].lower() for v in TUBE_LAYOUTS.values())}; BT-80 at least 12 in, rocket at least {LENGTH_MIN_MM:g} mm",
                             "Every fin has a through-the-wall tab to the motor mount, between the centering rings",
                             f"Rail: front button on the BT-80; {'aft button on a BT-80 booster, or ' if ALLOW_SECOND_T80 else ''}a {STANDOFF_GUIDE['mass_g']:g} g standoff rail guide (Apogee 13529) on a BT-70 booster",
