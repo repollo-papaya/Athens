@@ -13,6 +13,7 @@ Python tools that drive **OpenRocket 24.12** headless through
 | `design.py` | Exports a design (every part, CG, CP, stability, fin-flutter speed by NACA TN 4197, motor, predicted flight) as JSON for the app's design view (`app/design.html`) |
 | `designer.py` | Design chat: Claude proposes candidate designs, the worker simulates each, Claude recommends one |
 | `motor_menu.py` | Builds `data/motor_menu.json`, the app's motor dropdown: every ARC 2027 approved motor with its usable delays |
+| `robust.py` | Flies auto design's shortlist on many made-up launch days and finds the best season score |
 | `worker.py` | Runs the app's simulation requests: watches Firestore, runs OpenRocket, writes results back |
 | `motors.py` | Studies every ARC 2027 approved 29 mm motor in the design (`data/arc2027_motors.csv`); results in `data/motor_study_2027.json` |
 
@@ -168,6 +169,32 @@ The app's **Auto design** tab sends an `auto_runs` request; the worker runs it a
 part lists, which open in the builder or save to the team's designs.
 
     python sim/autodesign.py --budget-s 180          # first run: 42 motors, 92 flights, 99 s, 5 designs within 3 ft of 800 ft
+
+## Robust optimizer (`sim/robust.py`)
+
+Auto design tunes for one forecast. This finds the design that scores best over many days:
+
+    python sim/robust.py --flights 1000 --workers 4 --json out.json
+    python sim/robust.py --shortlist out.json --wind-mph 10      # new forecast, same shortlist (skips auto design)
+
+It takes auto design's 20 tuned rockets, adds small field changes (10 g of ballast, one parachute size, the
+next delays), and flies up to 60 designs on the same launch days in three rounds: 60 x 5 days, 15 x 20, 4 x 100.
+The score is ARC's qualification score: the best two of three flights added up (rule 4.7). A design with one day
+under 1.0 cal off the rail or under 45 ft/s at rail exit is rejected. The report has the mean and spread, the
+chance of a total under 20, how much of the spread each input causes, and a ballast x parachute card for the
+field. `--workers` is the number of processes, each with its own OpenRocket; it does not change the result.
+About 10 minutes with 4 workers. `--flights` below about 800 is approximate: every round needs at least 3 days.
+
+Good to know:
+
+- Fins are sized for 1.8 cal at rest (`--stability-goal`). Auto design's 1.3 cal falls under 1.0 off the rail in
+  more than about 5 mph of wind.
+- The team's `.ork` fixes the whole rocket's drag coefficient at 0.817, which is what makes simulated apogees match
+  the 2025 flights. Designs built from it inherit that, so fin shape changes stability and weight but not drag, and
+  designs that differ only in fins come out almost equal.
+- Most of the spread comes from how far single real flights scatter around the simulator (about 37 ft). A better
+  flight log (motor lot, parachute, altimeter, site elevation) is the way to bring it down.
+- The app's Auto design tab still uses the robust score (single flight + wind penalty); this tool is command line only.
 
 ## Design chat (tab removed from the app for now)
 

@@ -27,6 +27,12 @@ stability and weight here but not drag, so designs that differ only in fins come
 
 The real flights' spread already contains some wind, motor and weight variation, so adding those again
 makes the totals somewhat pessimistic. The ranking is hardly touched: every design gets the same days.
+
+  3. Three rounds: 60 designs x 5 days, the best 15 x 20 days, the best 4 x 100 days.
+  4. The report: best-two totals, where the spread comes from, and a ballast x parachute field card.
+
+    python sim/robust.py --flights 1000 --workers 4 --json out.json
+    python sim/robust.py --shortlist out.json --wind-mph 10 --temperature-f 85    # new forecast, same shortlist
 """
 from __future__ import annotations
 
@@ -283,3 +289,220 @@ def halving(cands: list[dict], days: list[Day], rounds: list[tuple[int, int]], f
         if not alive:
             break
     return {"ranked": alive, "rounds": log, "rejected": rejected, "flights": flown, "last_days": days[at - rounds[len(log) - 1][1]:at]}
+
+
+# ---------------------------------------------------------------------------
+# What the spread comes from, and the field card
+# ---------------------------------------------------------------------------
+
+INPUTS = {
+    "wind speed": lambda d: [d.wind_mph, d.wind_mph ** 2],
+    "wind direction": lambda d: [math.sin(math.radians(d.wind_from_deg)), math.cos(math.radians(d.wind_from_deg))],
+    "temperature": lambda d: [d.temperature_f, d.temperature_f ** 2],
+    "motor impulse": lambda d: [d.impulse_scale, d.impulse_scale ** 2],
+    "build mass": lambda d: [d.build_mass_g, d.build_mass_g ** 2],
+    "egg mass": lambda d: [d.egg1_g + d.egg2_g, (d.egg1_g + d.egg2_g) ** 2],
+    "parachute drag": lambda d: [d.chute_factor, d.chute_factor ** 2],
+    "apogee error (simulator vs real flights)": lambda d: [d.apogee_residual_ft, d.apogee_residual_ft ** 2],
+}
+
+
+def variance_shares(days: list[Day], values: list[float]) -> dict | None:
+    """Each input's share of the variance of a result (apogee, duration or score).
+
+    A least-squares fit on every input and its square; an input's share is the covariance of its fitted part
+    with the result, less what pure chance would give it. "together or unexplained" is the rest: inputs that
+    only matter in combination, and noise. None with too few days to tell.
+    """
+    import numpy as np
+    n, y = len(days), np.array(values, float)
+    if n < 40 or y.std() == 0:
+        return None
+    X = np.array([[v for f in INPUTS.values() for v in f(d)] for d in days])
+    X = (X - X.mean(0)) / X.std(0)
+    for k in range(0, X.shape[1], 2):       # make the square independent of the input itself
+        X[:, k + 1] -= X[:, k] * (X[:, k] @ X[:, k + 1]) / n
+    y = (y - y.mean()) / y.std()
+    b = np.linalg.lstsq(X, y, rcond=None)[0]
+    chance = float(((y - X @ b) ** 2).sum() / (n - X.shape[1] - 1)) / n
+    shares = {name: max(0.0, float((X[:, 2 * i:2 * i + 2] @ b[2 * i:2 * i + 2]) @ y / n) - 2 * chance) for i, name in enumerate(INPUTS)}
+    total = max(1.0, sum(shares.values()))
+    shares = {k: round(v / total, 3) for k, v in sorted(shares.items(), key=lambda kv: -kv[1])}
+    return {**shares, "together or unexplained": round(max(0.0, 1 - sum(shares.values())), 3)}
+
+
+def field_card(best: dict, forecast: dict, fly_all, egg_g: float) -> dict:
+    """Apogee, time and score on the forecast day for nose ballast x parachute size around the best design."""
+    below, above = chutes_around(best["chute_in"], 2)
+    chutes = below[::-1] + [best["chute_in"]] + above
+    ballasts = [b for b in (best["ballast_g"] + k * BALLAST_STEP_G for k in (-2, -1, 0, 1, 2)) if b >= 0]
+    cells = [(b, s, change(best, ballast_g=b, chute_in=s)) for b in ballasts for s in chutes]
+    ok = [x for x in cells if legal_mass(x[2])]
+    day = nominal_day(forecast, egg_g)
+    flown = fly_all([(c, day) for _, _, c in ok])
+    return {"conditions": forecast, "chutes_in": [round(s, 1) for s in chutes], "ballasts_g": [round(b, 1) for b in ballasts], "flights": len(flown),
+            "cells": [{"ballast_g": round(b, 1), "chute_in": round(s, 1), "apogee_ft": f["apogee_ft"], "duration_s": f["duration_s"], "score": f["score"],
+                       "mass_g": c["mass_g"], "safe": reject_reason([f]) is None} for (b, s, c), f in zip(ok, flown)]}
+
+
+# ---------------------------------------------------------------------------
+# Processes: OpenRocket runs one copy per process
+# ---------------------------------------------------------------------------
+
+_ev = _menu = None
+
+
+def _start(forecast, target_ft):
+    global _ev, _menu
+    import os
+    os.dup2(os.open(os.devnull, os.O_WRONLY), 1)      # OpenRocket logs to stdout
+    from autodesign import Evaluator
+    from openrocket import Launch, load_calibration, open_openrocket
+    _start.keep = open_openrocket()                   # stays open until the process ends
+    _ev = Evaluator(_start.keep.__enter__(), Launch(**forecast, turbulence_pct=0.0), load_calibration(CALIBRATION), target_ft)
+    if _ev.cal is None:
+        raise RuntimeError("data/calibration.json does not cover the rocket template (see applies_to)")
+    _menu = load_menu()
+
+
+def _shortlist(kw):
+    from autodesign import run
+    from openrocket import load_calibration
+    return run(_ev.orl, _ev.launch, load_calibration(CALIBRATION), target_ft=_ev.target, keep=SHORTLIST,
+               progress=lambda m: print("  " + m, file=sys.stderr, flush=True), **kw)
+
+
+def _fly_job(job):
+    c, day, forecast, target_ft, egg_g = job
+    return fly(_ev, _menu, c, day, forecast, target_ft, egg_g)
+
+
+def load_menu() -> dict:
+    return {m["key"]: m for m in json.loads(MOTOR_MENU.read_text())["motors"]}
+
+
+def optimize(forecast: dict, *, target_ft=800.0, flights=1000, workers=4, seed=2027, budget_s=600.0, motor_key=None,
+             stability_goal=ROBUST_STABILITY_GOAL, shortlist=None, progress=print) -> dict:
+    """The whole search. `shortlist`: an earlier autodesign result to start from instead of running it."""
+    import time
+    from concurrent.futures import ProcessPoolExecutor
+    from multiprocessing import get_context
+    from design import fin_flutter
+    t0, menu, egg_g = time.time(), load_menu(), 59.0
+    spread = spreads(json.loads(CALIBRATION.read_text()))
+    rounds = rounds_for(flights)
+    days = draw_days([d for _, d in rounds], forecast, spread, seed)
+    with ProcessPoolExecutor(workers, mp_context=get_context("spawn"), initializer=_start, initargs=(forecast, target_ft)) as pool:
+        def fly_all(jobs):
+            return list(pool.map(_fly_job, [(c, day, forecast, target_ft, egg_g) for c, day in jobs], chunksize=1 + len(jobs) // (workers * 8)))
+        if shortlist is None:
+            progress("Making the shortlist with autodesign")
+            shortlist = pool.submit(_shortlist, {"budget_s": budget_s, "motor_key": motor_key, "stability_goal": stability_goal}).result()
+        cands = candidates(shortlist["designs"], menu, rounds[0][0])
+        progress(f"{len(cands)} candidates from {len(shortlist['designs'])} tuned designs")
+        if not cands:
+            raise RuntimeError("autodesign found no design to start from: " + (shortlist.get("message") or "try a longer --budget-s"))
+        h = halving(cands, days, rounds, fly_all, progress)
+        best = h["ranked"][0] if h["ranked"] else None
+        shares = {k: variance_shares(h["last_days"], [f[k2] for f in best["flights"]])
+                  for k, k2 in (("apogee", "apogee_ft"), ("duration", "duration_s"), ("flight score", "score"))} if best else None
+        if best:
+            progress("Field card")
+        card = field_card(best, forecast, fly_all, egg_g) if best else None
+    out = []
+    for i, c in enumerate(h["ranked"], 1):
+        n = len(c["flights"])
+        mean = lambda k: sum(f[k] for f in c["flights"]) / n
+        sd = lambda k: math.sqrt(sum((f[k] - mean(k)) ** 2 for f in c["flights"]) / (n - 1))
+        fin = dict(_part(c["spec"], "fins"))
+        if fin["type"] == "TrapezoidFinSet":
+            fin["points_mm"] = [[0, 0], [fin["sweep_mm"], fin["span_mm"]], [fin["sweep_mm"] + fin["tip_chord_mm"], fin["span_mm"]], [fin["root_chord_mm"], 0]]
+        else:
+            a, b = fin["root_chord_mm"] / 2, fin["span_mm"]
+            fin["points_mm"] = [[a - a * math.cos(math.pi * k / 30), b * math.sin(math.pi * k / 30)] for k in range(31)]
+        flutter = fin_flutter([fin], forecast)
+        out.append({"rank": i, "name": c["name"], "change": c["change"], "from_rank": c["from_rank"], "motor_key": c["motor_key"], "delay_s": c["delay_s"],
+                    "ballast_g": c["ballast_g"], "chute_in": round(c["chute_in"], 1), "mass_g": c["mass_g"], "best_two_total": c["season"],
+                    "apogee_mean_ft": round(mean("apogee_ft"), 1), "apogee_sd_ft": round(sd("apogee_ft"), 1),
+                    "duration_mean_s": round(mean("duration_s"), 2), "duration_sd_s": round(sd("duration_s"), 2),
+                    "lowest_stability_off_rail_cal": min(f["stability_off_rail_cal"] for f in c["flights"]),
+                    "lowest_rail_exit_fps": min(f["rail_exit_fps"] for f in c["flights"]),
+                    "top_speed_share_of_flutter": round(max(f["max_velocity_fps"] for f in c["flights"]) / flutter["velocity_fps"], 2) if flutter else None,
+                    "spec_json": json.dumps(c["spec"]), "flights": c["flights"]})
+    return {"target_apogee_ft": target_ft, "forecast": forecast, "seed": seed, "spreads": spread, "flights": h["flights"],
+            "card_flights": card["flights"] if card else 0, "seconds": round(time.time() - t0), "rounds": h["rounds"], "rejected": h["rejected"],
+            "score_is": "mean of the best two of three flights added up (ARC rule 4.7); lower is better",
+            "designs": out, "variance_shares_of_best": shares, "field_card": card, "days": [asdict(d) for d in h["last_days"]],
+            "message": None if out else f"Every design was rejected: under {MIN_STABILITY_CAL:g} cal off the rail or {MIN_RAIL_EXIT_FPS:g} ft/s at rail exit on at "
+                                        "least one day. Try a higher --stability-goal or a motor with more thrust (--motor).",
+            "shortlist": shortlist}
+
+
+def report(r: dict) -> str:
+    """The result as text."""
+    lines = [f"{r['flights']} flights in {len(r['rounds'])} rounds" + (f", plus {r['card_flights']} for the field card" if r["card_flights"] else "") +
+             f", {r['seconds']} s. {len(r['rejected'])} designs rejected as unsafe."]
+    if r["message"]:
+        return "\n".join(lines + [r["message"]] + [f"  {x['name']}: {x['why']}" for x in r["rejected"][:5]])
+    lines.append("\nBest two of three flights added up, lower is better (mean +/- sd over seasons):")
+    for d in r["designs"]:
+        s = d["best_two_total"]
+        lines.append(f"{d['rank']}. {d['name']} ({d['change']})\n"
+                     f"   total {s['mean']} +/- {s['sd']}, 90% of seasons under {s['p90']}, P(total < 20) = {100 * s['p_under_20']:.0f}%\n"
+                     f"   {d['apogee_mean_ft']:.0f} +/- {d['apogee_sd_ft']:.0f} ft, {d['duration_mean_s']:.1f} +/- {d['duration_sd_s']:.1f} s; worst day "
+                     f"{d['lowest_stability_off_rail_cal']:.2f} cal and {d['lowest_rail_exit_fps']:.0f} ft/s off the rail; {d['mass_g']:.0f} g"
+                     + (f"\n   Warning: top speed is {100 * d['top_speed_share_of_flutter']:.0f}% of the estimated fin flutter speed (keep it under 80%)"
+                        if (d["top_speed_share_of_flutter"] or 0) > 0.8 else ""))
+    shares = r["variance_shares_of_best"]
+    if all(shares.values()):
+        lines.append("\nWhere the best design's spread comes from (share of the variance):")
+        lines.append(f"  {'':42s}" + "".join(f"{k:>14s}" for k in shares))
+        for name in [*INPUTS, "together or unexplained"]:
+            lines.append(f"  {name:42s}" + "".join(f"{100 * v[name]:13.0f}%" for v in shares.values()))
+    else:
+        lines.append("\nToo few days in the last round to split up the variance (needs 40; use more --flights).")
+    card, w = r["field_card"], r["forecast"]
+    lines.append(f"\nField card for the best design at the forecast ({w['wind_mph']:g} mph, {w['temperature_f']:g} F, {w['elevation_ft']:g} ft): apogee / time / score")
+    lines.append("  ballast " + "".join(f"{f'{s:g} in chute':>20s}" for s in card["chutes_in"]))
+    cell = {(x["ballast_g"], x["chute_in"]): x for x in card["cells"]}
+    for b in card["ballasts_g"]:
+        row = [cell.get((b, s)) for s in card["chutes_in"]]
+        lines.append(f"  {b:5.0f} g " + "".join(f"{'over 650 g' if x is None else f'''{x['apogee_ft']:.0f} / {x['duration_s']:.1f} / {x['score']:.0f}''' + ('' if x['safe'] else ' !'):>20s}" for x in row))
+    if any(not x["safe"] for x in card["cells"]):
+        lines.append(f"  ! under {MIN_STABILITY_CAL:g} cal off the rail or {MIN_RAIL_EXIT_FPS:g} ft/s at rail exit")
+    return "\n".join(lines)
+
+
+def main() -> None:
+    import argparse
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--flights", type=int, default=1000, help="about how many flights in the three rounds (default 1000)")
+    ap.add_argument("--workers", type=int, default=4, help="processes, each with its own OpenRocket (default 4; about 0.5-1 GB of memory each)")
+    ap.add_argument("--json", type=Path, help="write the full result here")
+    ap.add_argument("--target-ft", type=float, default=800.0)
+    ap.add_argument("--elevation-ft", type=float, default=3740)
+    ap.add_argument("--wind-mph", type=float, default=5, help="forecast")
+    ap.add_argument("--humidity-pct", type=float, default=25, help="forecast")
+    ap.add_argument("--temperature-f", type=float, default=70, help="forecast")
+    ap.add_argument("--seed", type=int, default=2027, help="for the launch days; the same seed gives the same days")
+    ap.add_argument("--budget-s", type=float, default=600, help="time for autodesign's shortlist (default 600)")
+    ap.add_argument("--motor", help="motor key, e.g. 'F63R|Aerotech'; default: the motor autodesign picks")
+    ap.add_argument("--stability-goal", type=float, default=ROBUST_STABILITY_GOAL, help=f"calibers at rest the fins are sized for (default {ROBUST_STABILITY_GOAL:g})")
+    ap.add_argument("--shortlist", type=Path, help="start from this autodesign.py --json or robust.py --json file instead of a new search")
+    a = ap.parse_args()
+    if a.flights < 1 or a.workers < 1:
+        ap.error("--flights and --workers must be at least 1")
+    shortlist = None
+    if a.shortlist:
+        shortlist = json.loads(a.shortlist.read_text())
+        shortlist = shortlist.get("shortlist", shortlist)
+    forecast = {"elevation_ft": a.elevation_ft, "wind_mph": a.wind_mph, "humidity_pct": a.humidity_pct, "temperature_f": a.temperature_f}
+    r = optimize(forecast, target_ft=a.target_ft, flights=a.flights, workers=a.workers, seed=a.seed, budget_s=a.budget_s, motor_key=a.motor,
+                 stability_goal=a.stability_goal, shortlist=shortlist, progress=lambda m: print(m, file=sys.stderr, flush=True))
+    if a.json:
+        a.json.write_text(json.dumps(r, indent=1) + "\n")
+    print(report(r))
+
+
+if __name__ == "__main__":
+    main()
