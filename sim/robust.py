@@ -204,3 +204,82 @@ def fly(ev, menu: dict, c: dict, day: Day, forecast: dict, target_ft: float, egg
     duration = p["duration_s"] + day.apogee_residual_ft / max(5.0, abs(p["descent_rate_fps"]))
     return {"apogee_ft": round(apogee, 1), "duration_s": round(duration, 2), "score": arc_score(apogee, duration, target_ft)["total"],
             "stability_off_rail_cal": p["stability_off_rail_cal"], "rail_exit_fps": p["velocity_off_rail_fps"], "max_velocity_fps": p["max_velocity_fps"]}
+
+
+# ---------------------------------------------------------------------------
+# Scoring and successive halving
+# ---------------------------------------------------------------------------
+
+MIN_STABILITY_CAL = 1.0
+MIN_RAIL_EXIT_FPS = 45.0
+ROUNDS = [(60, 5), (15, 20), (4, 100)]      # (designs, launch days): 300 + 300 + 400 = 1,000 flights
+GOOD_TOTAL = 20.0
+
+
+def rounds_for(flights: int) -> list[tuple[int, int]]:
+    """The same three rounds with the number of days scaled to about this many flights (at least 3 days each)."""
+    return [(designs, max(3, round(days * flights / 1000))) for designs, days in ROUNDS]
+
+
+def season_stats(scores: list[float]) -> dict:
+    """Score as ARC ranks qualification (rule 4.7): seasons of three flights, the best two added up.
+
+    Every possible group of three of the days counts as one season. Cutting the days into separate threes
+    has the same average, but leaves 2 of 5 days unused and depends on which days happen to be together.
+    """
+    s = sorted(scores)
+    n = len(s)
+    if n < 3:
+        raise ValueError("a season needs at least 3 flights")
+    # In sorted order the best two of a season are s[i] + s[j], i < j; any of the n-1-j later days can be the third.
+    totals = sorted((s[i] + s[j], n - 1 - j) for j in range(1, n - 1) for i in range(j))
+    weight = sum(w for _, w in totals)
+    mean = sum(t * w for t, w in totals) / weight
+    sd = math.sqrt(sum(w * (t - mean) ** 2 for t, w in totals) / weight)
+    at, p90 = 0, totals[-1][0]
+    for t, w in totals:
+        at += w
+        if at >= 0.9 * weight:
+            p90 = t
+            break
+    return {"mean": round(mean, 1), "sd": round(sd, 1), "p90": round(p90, 1),
+            "p_under_20": round(sum(w for t, w in totals if t < GOOD_TOTAL) / weight, 3), "days": n}
+
+
+def reject_reason(flights: list[dict]) -> str | None:
+    """Why a design is unsafe on at least one of its days, or None."""
+    stab, speed = min(f["stability_off_rail_cal"] for f in flights), min(f["rail_exit_fps"] for f in flights)
+    why = []
+    if not stab >= MIN_STABILITY_CAL:       # "not >=" also catches NaN
+        why.append(f"{stab:.2f} cal off the rail (needs {MIN_STABILITY_CAL:g})")
+    if not speed >= MIN_RAIL_EXIT_FPS:
+        why.append(f"{speed:.1f} ft/s at rail exit (needs {MIN_RAIL_EXIT_FPS:g})")
+    return "; ".join(why) or None
+
+
+def halving(cands: list[dict], days: list[Day], rounds: list[tuple[int, int]], fly_all, progress=print) -> dict:
+    """Fly many designs on a few days, keep the best, fly those on more days, and so on.
+
+    fly_all(list of (candidate, day)) returns the flights in the same order. Each round uses new days, so the
+    last round's numbers are not flattered by the luck that got a design through the earlier rounds.
+    """
+    alive, at, log, rejected, flown = list(cands), 0, [], [], 0
+    for number, (keep, n_days) in enumerate(rounds, 1):
+        alive, block = alive[:keep], days[at:at + n_days]
+        at += n_days
+        progress(f"Round {number}: {len(alive)} designs x {n_days} days")
+        flights = fly_all([(c, day) for c in alive for day in block])
+        flown += len(flights)
+        passed = []
+        for i, c in enumerate(alive):
+            mine = flights[i * n_days:(i + 1) * n_days]
+            why = reject_reason(mine)
+            if why:
+                rejected.append({"name": c["name"], "round": number, "why": why})
+            else:
+                passed.append({**c, "flights": mine, "season": season_stats([f["score"] for f in mine])})
+        log.append({"round": number, "designs": len(alive), "days": n_days, "rejected": len(alive) - len(passed)})
+        alive = sorted(passed, key=lambda c: (c["season"]["mean"], c["season"]["p90"]))
+        if not alive:
+            break
+    return {"ranked": alive, "rounds": log, "rejected": rejected, "flights": flown, "last_days": days[at - rounds[len(log) - 1][1]:at]}
