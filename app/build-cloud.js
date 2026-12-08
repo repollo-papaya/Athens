@@ -123,12 +123,13 @@ function renderLibrary() {
     ren.addEventListener("click", () => renameDesign(d));
     const del = el("button", "btn danger", "Delete"); del.type = "button";
     del.addEventListener("click", async () => {
-      if (!confirm(`Delete "${d.name}"${mine ? "" : " (saved by a teammate)"} for the whole team? This can't be undone.`)) return;
+      if (!confirm(`Delete "${d.name}" for the whole team? This can't be undone.`)) return;
       del.disabled = true;
       try { await deleteDoc(doc(db, "designs", d.id)); if (B().link().id === d.id) B().unlink(); refreshLibrary(); }
       catch (err) { del.disabled = false; alert(err.code === "permission-denied" ? DENIED : "Could not delete it: " + err.message); }
     });
-    acts.append(open, ren, del);
+    acts.append(open, ren);
+    if (mine) acts.append(del);   // the rules let only the account that saved a design delete it
     li.append(acts);
     return li;
   }));

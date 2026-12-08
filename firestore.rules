@@ -18,15 +18,29 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // The team: Google accounts on this list, with an email Google has verified.
+    // FILL IN: replace the placeholders with the team's real addresses, in lower case, in the Firebase
+    // console. This repository is public, so keep the real addresses out of it.
+    function isTeam() {
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in [
+          "student1@example.com",
+          "student2@example.com",
+          "mentor@example.com"
+        ];
+    }
+
     function inRange(value, low, high) {
       return value is number && value >= low && value <= high;
     }
 
     // Simulation workers: IDs printed by `python sim/worker.py --register`.
-    // Only these accounts may claim simulation requests and write results.
+    // Only these accounts may claim simulation requests and write results. A worker has no email, so it
+    // is not on the team list; it can read, claim and finish requests, and cannot touch designs or flights.
     function isWorker() {
       return signedIn() && request.auth.uid in [
-        "lfmKu1teWeamNsayaEFL8n1rwar1"    // temporary test worker (cloud session, Nov 27 2026); remove when retired
+        // FILL IN: your worker's ID in quotes, for example "AbC123..." (no worker can run until you do)
       ];
     }
 
@@ -74,7 +88,7 @@ service cloud.firestore {
     // Simulation requests. The app creates them (status "pending"); a worker claims
     // one ("running") and finishes it ("done" with a result, or "failed" with an error).
     match /sim_jobs/{jobId} {
-      allow create: if signedIn()
+      allow create: if isTeam()
         && request.resource.data.keys().hasAll(['schema_version', 'uid', 'created_at', 'status', 'rocket', 'weather'])
         && request.resource.data.keys().hasOnly(['schema_version', 'uid', 'created_at', 'status', 'rocket', 'weather',
                                                  'conditions_id', 'target_apogee_ft', 'changes', 'spec_json'])
@@ -92,8 +106,8 @@ service cloud.firestore {
               && request.resource.data.spec_json.size() <= 200000));
 
       // Owners see their own requests; workers see all of them.
-      allow read: if signedIn()
-        && (resource == null || resource.data.uid == request.auth.uid || isWorker());
+      allow read: if isWorker()
+        || (isTeam() && (resource == null || resource.data.uid == request.auth.uid));
 
       // Only a worker changes a request, only its status fields, and only forward.
       allow update: if isWorker()
@@ -108,7 +122,7 @@ service cloud.firestore {
     // Design chat. The app creates a request (status "pending"); a worker claims it ("running"),
     // reports progress in "stage", and finishes it ("done" with a result, or "failed").
     match /design_chats/{chatId} {
-      allow create: if signedIn()
+      allow create: if isTeam()
         && request.resource.data.keys().hasAll(['schema_version', 'uid', 'created_at', 'status', 'rocket', 'weather', 'message'])
         && request.resource.data.keys().hasOnly(['schema_version', 'uid', 'created_at', 'status', 'rocket', 'weather', 'message',
                                                  'conditions_id', 'target_apogee_ft', 'previous_id'])
@@ -126,8 +140,8 @@ service cloud.firestore {
               && request.resource.data.previous_id.size() <= 64))
         && (!('target_apogee_ft' in request.resource.data) || inRange(request.resource.data.target_apogee_ft, 700, 900));
 
-      allow read: if signedIn()
-        && (resource == null || resource.data.uid == request.auth.uid || isWorker());
+      allow read: if isWorker()
+        || (isTeam() && (resource == null || resource.data.uid == request.auth.uid));
 
       allow update: if isWorker()
         && request.resource.data.diff(resource.data).affectedKeys()
@@ -141,7 +155,7 @@ service cloud.firestore {
     // Automatic design runs. The app asks for one (status "pending"); a worker runs sim/autodesign.py,
     // reports progress in "stage" and writes the ranked designs to "result".
     match /auto_runs/{runId} {
-      allow create: if signedIn()
+      allow create: if isTeam()
         && request.resource.data.keys().hasAll(['schema_version', 'uid', 'created_at', 'status', 'weather', 'target_apogee_ft'])
         && request.resource.data.keys().hasOnly(['schema_version', 'uid', 'created_at', 'status', 'weather', 'target_apogee_ft',
                                                  'budget_s', 'payload', 'conditions_id', 'motor_key'])
@@ -158,8 +172,8 @@ service cloud.firestore {
         && (!('motor_key' in request.resource.data) || (request.resource.data.motor_key is string
               && request.resource.data.motor_key.size() > 0 && request.resource.data.motor_key.size() <= 40));
 
-      allow read: if signedIn()
-        && (resource == null || resource.data.uid == request.auth.uid || isWorker());
+      allow read: if isWorker()
+        || (isTeam() && (resource == null || resource.data.uid == request.auth.uid));
 
       allow update: if isWorker()
         && request.resource.data.diff(resource.data).affectedKeys()
@@ -170,8 +184,8 @@ service cloud.firestore {
                && resource.data.claimed_by == request.auth.uid));
     }
 
-    // Saved rocket designs from the builder: the team library. Everyone signed in can see them,
-    // rename them and delete them; only the account that saved one can change the rocket in it.
+    // Saved rocket designs from the builder: the team library. Everyone on the team can see and
+    // rename them; only the account that saved one can change the rocket in it or delete it.
     function validDesign(d) {
       return d.keys().hasAll(['schema_version', 'uid', 'name', 'spec_json', 'summary', 'created_at', 'updated_at'])
         && d.keys().hasOnly(['schema_version', 'uid', 'name', 'spec_json', 'summary', 'created_at', 'updated_at'])
@@ -183,21 +197,21 @@ service cloud.firestore {
     }
 
     match /designs/{designId} {
-      allow read: if signedIn();
-      allow create: if signedIn()
+      allow read: if isTeam();
+      allow create: if isTeam()
         && validDesign(request.resource.data)
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.created_at == request.time;
-      allow update: if signedIn()
+      allow update: if isTeam()
         && validDesign(request.resource.data)
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.created_at == resource.data.created_at
         && (resource.data.uid == request.auth.uid
             || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'updated_at']));
-      allow delete: if signedIn();
+      allow delete: if isTeam() && resource.data.uid == request.auth.uid;
     }
 
-    // Team launch log: real flights from the Data tab. Everyone signed in can read them;
+    // Team launch log: real flights from the Data tab. Everyone on the team can read them;
     // flights are never edited, and only the account that logged one can delete it.
     function optNum(f, k, low, high) {
       return !(k in f) || inRange(f[k], low, high);
@@ -220,15 +234,15 @@ service cloud.firestore {
     }
 
     match /flights/{flightId} {
-      allow read: if signedIn();
-      allow create: if signedIn()
+      allow read: if isTeam();
+      allow create: if isTeam()
         && request.resource.data.keys().hasAll(['schema_version', 'uid', 'created_at', 'flight'])
         && request.resource.data.keys().hasOnly(['schema_version', 'uid', 'created_at', 'flight'])
         && request.resource.data.schema_version == 1
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.created_at == request.time
         && validFlight(request.resource.data.flight);
-      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow delete: if isTeam() && resource.data.uid == request.auth.uid;
     }
 
     match /connection_tests/{testId} {
