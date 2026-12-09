@@ -193,7 +193,7 @@
     const c = chrono().slice(-30), H = 800;
     const ys = c.flatMap(f => [f.apogee_ft, f.predicted_ft].filter(v => v > 0)).concat([H - 60, H + 60]);
     const lo = Math.floor(Math.min(...ys) / 50) * 50, hi = Math.ceil(Math.max(...ys) / 50) * 50;
-    const Wd = 520, Ht = 220, l = 44, r = 10, t = 12, b = 26;
+    const Wd = 520, Ht = 220, l = 44, r = 12, t = 12, b = 12;
     const X = (i) => l + (c.length === 1 ? (Wd - l - r) / 2 : i * (Wd - l - r) / (c.length - 1));
     const Y = (v) => t + (hi - v) / (hi - lo) * (Ht - t - b);
     const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
@@ -201,15 +201,17 @@
     svg.setAttribute("viewBox", `0 0 ${Wd} ${Ht}`); svg.setAttribute("role", "img");
     svg.setAttribute("aria-label", `Apogee of the last ${c.length} launches against the 775 to 825 ft band`);
     el("rect", { x: l, y: Y(825), width: Wd - l - r, height: Y(775) - Y(825), fill: "var(--ok-bg)" });
-    el("line", { x1: l, x2: Wd - r, y1: Y(H), y2: Y(H), stroke: "var(--ok-fg)", "stroke-dasharray": "4 3", "stroke-width": 1 });
+    el("line", { x1: l, x2: Wd - r, y1: Y(H), y2: Y(H), stroke: "var(--accent)", "stroke-dasharray": "5 4", "stroke-width": 1 });
     for (let v = lo; v <= hi; v += (hi - lo) > 300 ? 100 : 50) { el("line", { x1: l - 4, x2: l, y1: Y(v), y2: Y(v), stroke: "var(--muted)" }); el("text", { x: l - 7, y: Y(v) + 3.5, "text-anchor": "end", "font-size": 10, fill: "var(--muted)" }, String(v)); }
     el("line", { x1: l, x2: l, y1: t, y2: Ht - b, stroke: "var(--line)" });
     c.forEach((f, i) => {
       if (f.predicted_ft > 0) { el("line", { x1: X(i), x2: X(i), y1: Y(f.predicted_ft), y2: Y(f.apogee_ft), stroke: "var(--line)", "stroke-width": 1.5 }); el("circle", { cx: X(i), cy: Y(f.predicted_ft), r: 4, fill: "var(--surface)", stroke: "var(--muted)", "stroke-width": 1.5 }); }
-      el("circle", { cx: X(i), cy: Y(f.apogee_ft), r: 4.5, fill: f.eggs === "cracked" ? "var(--bad)" : "var(--accent)" }).append(Object.assign(document.createElementNS(NS, "title"), { textContent: `${f.date}: ${r0(f.apogee_ft)} ft, ${f.time_s} s` }));
+      const x = X(i), y = Y(f.apogee_ft);
+      (f.eggs === "cracked" ? el("path", { d: `M ${x - 5} ${y - 5} L ${x + 5} ${y + 5} M ${x + 5} ${y - 5} L ${x - 5} ${y + 5}`, fill: "none", stroke: "var(--bad)", "stroke-width": 2.5 })
+        : el("circle", { cx: x, cy: y, r: 5, fill: "var(--act)" })).append(Object.assign(document.createElementNS(NS, "title"), { textContent: `${f.date}: ${r0(f.apogee_ft)} ft, ${f.time_s} s` }));
     });
-    el("text", { x: l, y: Ht - 8, "font-size": 10, fill: "var(--muted)" }, "● real   ○ predicted   band: 775–825 ft");
-    $("learn-chart").replaceChildren(svg);
+    const key = h("p", "chart-key", h("span", "", "Real height"), h("span", "pred", "Predicted"), c.some(f => f.eggs === "cracked") && h("span", "crack", "Eggs cracked"), h("span", "zone", "775–825 ft"));
+    $("learn-chart").replaceChildren(svg, key);
   }
 
   // ---------------------------------------------------------------- field card
@@ -265,6 +267,8 @@
       for (const c of cols) {
         const t = time(b, c), cell = h("td", `${b}|${c}` === bestCell ? "best" : t >= T_LO && t <= T_HI ? "good" : "", `${r1(t)} s`);
         cell.title = `${r0(b)} g nose weight, ${c} in parachute: about ${r0(ap)} ft and ${r1(t)} s. Click to put it on the design.`;
+        cell.tabIndex = 0; cell.setAttribute("aria-label", cell.title.replace("Click", "Press Enter"));
+        cell.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); cell.click(); } });
         cell.addEventListener("click", () => {
           if (!confirm(`Put ${r0(b)} g of nose weight and a ${c} in parachute on the design? (Undo on the Build tab brings back the old ones.)`)) return;
           W().setBallast(b); W().setChute(big.id, c * IN);
@@ -285,8 +289,7 @@
     const notes = [h("p", "note", `Best combination: ${r0(bb)} g of nose weight with a ${bc} in parachute, about ${r0(apogee(bb))} ft and ${r1(time(bb, bc))} s. ${rows.some(b => Math.abs(b - b0) < 1) ? " The outlined row and column are what the design has now." : ` The outlined column is the parachute on the design now (the design has ${r0(b0)} g of nose weight).`}`)];
     notes.push(h("p", "note", kh !== 1 || kt !== 1 ? `Corrected with your ${Math.max(lr.n, lr.nt)} logged flights (height × ${kh.toFixed(2)}, time × ${kt.toFixed(2)}).` : "Straight from OpenRocket: log a couple of flights and the card corrects itself to how your rocket really flies."));
     notes.push(h("p", "note", "Weigh the rocket at the field first (motor in, no nose weight) and compare with the built weight minus its nose weight: if it's 10 g heavier, use 10 g less nose weight, and the other way round. Wind and temperature change the height a little; re-simulate on the day if they're very different."));
-    const legend = h("p", "fc-legend", h("span", "best", "Orange"), "best score", h("span", "good", "Green"), "flight time inside 37–40 s, or apogee within 25 ft of the target. Click a time to put that combination on the design.");
-    legend.querySelectorAll("span").forEach(sp => { sp.style.background = sp.className === "best" ? "var(--accent)" : "var(--ok-bg)"; sp.style.color = sp.className === "best" ? "var(--accent-fg)" : "var(--ok-fg)"; });
+    const legend = h("p", "fc-legend", h("span", "best", "Orange"), "best score", h("span", "good", "Green"), "flight time inside 37–40 s, or apogee within 25 ft of the target. ", h("i", "screen-only", "Click a time to put that combination on the design."));
     out.replaceChildren(meta, h("div", "fc-wrap", table), legend, ...notes);
     $("fc-print").disabled = false;
   }
@@ -314,7 +317,7 @@
       const sc = score(f), off = f.predicted_ft > 0 ? f.apogee_ft - f.predicted_ft : null;
       const tr = h("tr");
       const rk = td(f.rocket || "—", "nm", [f.eggs === "cracked" ? "eggs cracked: doesn't count" : null, f.motor, f.motor_lot && `lot ${f.motor_lot}`, f.chute_model, f.altimeter,
-        f.site_elevation_ft != null ? `site ${f.site_elevation_ft} ft` : null, f.notes].filter(Boolean).join(" · "));
+        f.site_elevation_ft != null ? `site ${f.site_elevation_ft} ft` : null, f.notes].filter(Boolean).join(", "));
       if (f.cloud_id && !f.mine) rk.firstChild.after(h("span", "team", "team"));
       tr.append(td(f.date || "—"), rk,
         td(`${r0(f.apogee_ft)} ft`, Math.abs(f.apogee_ft - 800) <= 25 ? "good" : ""),

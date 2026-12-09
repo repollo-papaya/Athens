@@ -170,7 +170,7 @@
     }
     const lbl = svg("text", { x: gx + Math.cos(a) * gl + fs * 0.5, y: Y(span * 0.15 + Math.sin(a) * gl), "font-size": fs * 0.8, fill: "var(--muted)" }, d);
     lbl.textContent = "grain";
-    const body = svg("text", { x: -pad * 0.55, y: Y(0) - fs * 0.4, "font-size": fs * 0.75, fill: "var(--muted)" }, d);
+    const body = svg("text", { x: -pad * 0.9, y: Y(0) + fs * 0.9, "font-size": fs * 0.75, fill: "var(--muted)" }, d);
     body.textContent = "body tube";
     return s;
   }
@@ -217,7 +217,7 @@
     if (motor) dim(s, len + overhang - motorLen, H0 + fs * 3.4, len + overhang, H0 + fs * 3.4, `motor ${L(motorLen)}`, fs);
     dim(s, -fs * 1.2, cy - mor, -fs * 1.2, cy + mor, `⌀ ${L(2 * mor)}`, fs * 0.9, 1);
     const t = svg("text", { x: len / 2, y: cy - tir - fs * 1.3, "font-size": fs * 0.8, "text-anchor": "middle", fill: "var(--muted)" }, s);
-    t.textContent = fins.length ? "fin root (orange) · rings (wood) · forward ←" : "rings (wood) · forward ←";
+    t.textContent = fins.length ? "← front of rocket. Orange: fin root. Tan: rings" : "← front of rocket. Tan: rings";
     return s;
   }
 
@@ -299,7 +299,7 @@
   function finCard(c) {
     const v = W().view(), cv = v.components.find(x => x.id === c.id) || c;
     const thick = c.thickness_mm, mat = matOf(c);
-    const out = card(`${c.name}`, `${c.fin_count} × ${W().TYPE[c.type] || c.type} · ${stockName(thick)} ${mat.toLowerCase()} · ${fmt(cv.mass_g, 1)} g for the set${c.weighed ? " (weighed)" : ""}`);
+    const out = card(`${c.name}`, `${c.fin_count} × ${W().TYPE[c.type] || c.type}, ${stockName(thick)} ${mat.toLowerCase()}, ${fmt(cv.mass_g, 1)} g for the set${c.weighed ? " (weighed)" : ""}`);
     if (c.type === "FreeformFinSet") out.append(h("p", "note", "Freeform fins from the .ork file: the outline is drawn and exported as is; reshape them by picking an option below."));
     out.append(h("div", "sketch-wrap", finSketch(c)));
     const s = v.summary;
@@ -368,8 +368,8 @@
     out.append(why);
     const list = h("ul", "wopts");
     for (const o of opts) {
-      const tag = o === best ? " ★ best" : "";
-      const line = `${L(o.span)} tall · ${o.count || c.fin_count} fins · ${fmt(o.mass_g, 1)} g · ${fmt(o.stability, 2)} cal · liftoff ${fmt(o.liftoff_g, 0)} g${o.overhang > 2 ? ` · tip ${L(o.overhang)} behind the root` : ""}`;
+      const tag = o === best ? " (best)" : "";
+      const line = `${L(o.span)} tall, ${o.count || c.fin_count} fins, ${fmt(o.mass_g, 1)} g, ${fmt(o.stability, 2)} cal, liftoff ${fmt(o.liftoff_g, 0)} g${o.overhang > 2 ? `, tip ${L(o.overhang)} behind the root` : ""}`;
       list.append(opt(o.label + tag, `${line}. ${o.note || (o.current ? "What's on the rocket now." : "")}`,
         o.current ? null : button("Use", "btn" + (o === best ? " primary" : ""), () => commit(() => {
           const p = W().byId(c.id); o.set(p);
@@ -400,7 +400,7 @@
     const what = { CenteringRing: "Centering ring", Bulkhead: "Bulkhead", EngineBlock: "Engine block" }[c.type] || c.type;
     const mass = group.reduce((a, g) => a + ((comps.find(x => x.id === g.id) || g).mass_g || 0), 0);
     const out = card(group.length > 1 ? `${what}s × ${group.length}` : c.name,
-      `${group.map(g => g.name).join(", ")} · ${stockName(c.length_mm)} ${matOf(c).toLowerCase()} · ${fmt(mass, 1)} g in all${parent ? ` · inside ${parent.name}` : ""}`);
+      `${group.map(g => g.name).join(", ")}, ${stockName(c.length_mm)} ${matOf(c).toLowerCase()}, ${fmt(mass, 1)} g in all${parent ? `, inside ${parent.name}` : ""}`);
     out.append(h("div", "sketch-wrap small", ringSketch(c)));
     const rows = [["Outside", `⌀ ${L(2 * c.outer_radius_mm)}`], ["Thickness", `${L(c.length_mm)} (${stockName(c.length_mm)})`]];
     if (c.type !== "Bulkhead") rows.splice(1, 0, ["Hole", `⌀ ${L(2 * (c.inner_radius_mm || 0))}`]);
@@ -452,7 +452,7 @@
     const rings = comps.filter(x => x.parent === m.parent && (x.type === "CenteringRing" || x.type === "EngineBlock"));
     const fins = comps.filter(x => x.parent === m.parent && isFins(x));
     const motor = W().motor();
-    const out = card(`Motor mount: ${m.name}`, `${L(m.length_mm)} long, ⌀ ${L(2 * m.inner_radius_mm)} inside · ${matOf(m).toLowerCase()} tube · ${rings.length} ring${rings.length === 1 ? "" : "s"} · motor ${motor ? motor.designation + ", " + L(motor.length_mm) : "none chosen"}`);
+    const out = card(`Motor mount: ${m.name}`, `${L(m.length_mm)} long, ⌀ ${L(2 * m.inner_radius_mm)} inside, ${matOf(m).toLowerCase()} tube, ${rings.length} ring${rings.length === 1 ? "" : "s"}, motor ${motor ? motor.designation + ", " + L(motor.length_mm) : "none chosen"}`);
     out.append(h("div", "sketch-wrap", mountSketch(mv, tube, rings, fins, motor)));
     const vm = v.motors[0];
     const rows = [["Mount length", L(m.length_mm)], ["Inside ⌀", L(2 * m.inner_radius_mm)]];

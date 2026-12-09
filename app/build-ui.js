@@ -19,6 +19,7 @@
     if (parent) parent.appendChild(e);
     return e;
   }
+  const glide = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";   // scrolling that respects "reduce motion"
   const button = (label, cls, onClick) => { const b = h("button", cls, label); b.type = "button"; if (onClick) b.addEventListener("click", onClick); return b; };
 
   // ---------------- units ----------------
@@ -119,37 +120,37 @@
     height_mm: 9.7 + STANDOFF_MM, base_height_mm: 2 + STANDOFF_MM, flange_height_mm: 2, screw_height_mm: 0, standoff_mm: STANDOFF_MM, length_mm: 0,
     mass_g: 3.4, weighed: true, material: "Cast urethane resin", finish_key: "NORMAL" };
   const CATALOG = {
-    nose: { label: "Nose Cone", icon: "nose", where: "stage", make: () => ({ type: "NoseCone", name: "Nose cone", shape: "OGIVE", shape_param: 1, length_mm: 130,
+    nose: { label: "Nose cone", icon: "nose", where: "stage", make: () => ({ type: "NoseCone", name: "Nose cone", shape: "OGIVE", shape_param: 1, length_mm: 130,
       fore_radius_mm: 0, aft_radius_mm: 33.02, aft_shoulder_length_mm: 30, aft_shoulder_radius_mm: 32.4, thickness_mm: 2, filled: false,
       auto_radius: true, material: "Plastic (polystyrene)", finish_key: "NORMAL" }) },
-    bodytube: { label: "Body Tube", icon: "tube", where: "stage", make: () => ({ type: "BodyTube", name: "Body tube", length_mm: 300, outer_radius_mm: 33.02,
+    bodytube: { label: "Body tube", icon: "tube", where: "stage", make: () => ({ type: "BodyTube", name: "Body tube", length_mm: 300, outer_radius_mm: 33.02,
       thickness_mm: 0.5, auto_radius: true, material: "Paper (spiral tube)", finish_key: "NORMAL" }) },
     transition: { label: "Transition", icon: "transition", where: "stage", make: (w) => { const r = w.after ? (w.after.type === "BodyTube" ? w.after.outer_radius_mm : w.after.aft_radius_mm) : 33.02;
       return { type: "Transition", name: "Transition", shape: "CONICAL", shape_param: 0, length_mm: 50, fore_radius_mm: r, aft_radius_mm: Math.round(r * 0.85 * 100) / 100,
         fore_shoulder_length_mm: 0, aft_shoulder_length_mm: 0, thickness_mm: 1.5, filled: false, auto_radius: true, material: "Plastic (polystyrene)", finish_key: "NORMAL" }; } },
-    trapezoid: { label: "Trapezoidal", icon: "fins", where: "outside", make: () => ({ type: "TrapezoidFinSet", name: "Fins", fin_count: 3, root_chord_mm: 70, tip_chord_mm: 30,
+    trapezoid: { label: "Trapezoidal fins", icon: "fins", where: "outside", make: () => ({ type: "TrapezoidFinSet", name: "Fins", fin_count: 3, root_chord_mm: 70, tip_chord_mm: 30,
       span_mm: 50, sweep_mm: 35, thickness_mm: 1.6, cross_section_key: "SQUARE", axial_method: "BOTTOM", axial_offset_mm: 0, material: "Balsa", finish_key: "NORMAL" }) },
-    elliptical: { label: "Elliptical", icon: "ellipse", where: "outside", make: () => ({ type: "EllipticalFinSet", name: "Elliptical fins", fin_count: 3, root_chord_mm: 70,
+    elliptical: { label: "Elliptical fins", icon: "ellipse", where: "outside", make: () => ({ type: "EllipticalFinSet", name: "Elliptical fins", fin_count: 3, root_chord_mm: 70,
       span_mm: 50, thickness_mm: 1.6, cross_section_key: "ROUNDED", axial_method: "BOTTOM", axial_offset_mm: 0, material: "Balsa", finish_key: "NORMAL" }) },
-    railbutton: { label: "Rail Button", icon: "rail", where: "outside", make: () => ({ type: "RailButton", name: "Rail button", outer_diameter_mm: 9.7, inner_diameter_mm: 8.0,
+    railbutton: { label: "Rail button", icon: "rail", where: "outside", make: () => ({ type: "RailButton", name: "Rail button", outer_diameter_mm: 9.7, inner_diameter_mm: 8.0,
       height_mm: 9.7, base_height_mm: 2, flange_height_mm: 1.5, screw_height_mm: 0, angle_deg: 180, length_mm: 0, mass_g: 2, weighed: true, axial_method: "MIDDLE", axial_offset_mm: 0, finish_key: "NORMAL" }) },
-    launchlug: { label: "Launch Lug", icon: "lug", where: "outside", make: () => ({ type: "LaunchLug", name: "Launch lug", length_mm: 50, outer_radius_mm: 2.8, thickness_mm: 0.4,
+    launchlug: { label: "Launch lug", icon: "lug", where: "outside", make: () => ({ type: "LaunchLug", name: "Launch lug", length_mm: 50, outer_radius_mm: 2.8, thickness_mm: 0.4,
       angle_deg: 180, axial_method: "MIDDLE", axial_offset_mm: 0, material: "Cardboard", finish_key: "NORMAL" }) },
-    innertube: { label: "Inner Tube", icon: "inner", where: "inside", make: () => ({ type: "InnerTube", name: "Motor mount", length_mm: 110, outer_radius_mm: 15.35,
+    innertube: { label: "Inner tube", icon: "inner", where: "inside", make: () => ({ type: "InnerTube", name: "Motor mount", length_mm: 110, outer_radius_mm: 15.35,
       inner_radius_mm: 14.55, motor_mount: !parts.some(p => p.motor_mount), motor_overhang_mm: 0, axial_method: "BOTTOM", axial_offset_mm: 0, material: "Cardboard" }) },
     coupler: { label: "Coupler", icon: "coupler", where: "inside", make: () => ({ type: "TubeCoupler", name: "Coupler", length_mm: 60, outer_radius_mm: 30, inner_radius_mm: 29.2,
       auto_radius: true, axial_method: "TOP", axial_offset_mm: 0, material: "Cardboard" }) },
-    ring: { label: "Centering Ring", icon: "ring", where: "inside", make: () => ({ type: "CenteringRing", name: "Centering ring", length_mm: 3, outer_radius_mm: 30, inner_radius_mm: 15.35,
+    ring: { label: "Centering ring", icon: "ring", where: "inside", make: () => ({ type: "CenteringRing", name: "Centering ring", length_mm: 3, outer_radius_mm: 30, inner_radius_mm: 15.35,
       auto_radius: true, axial_method: "BOTTOM", axial_offset_mm: -8, material: "Birch plywood" }) },
     bulkhead: { label: "Bulkhead", icon: "bulkhead", where: "inside", make: () => ({ type: "Bulkhead", name: "Bulkhead", length_mm: 6, outer_radius_mm: 30, auto_radius: true,
       axial_method: "TOP", axial_offset_mm: 0, material: "Birch plywood" }) },
-    engineblock: { label: "Engine Block", icon: "block", where: "inside", make: (w) => ({ type: "EngineBlock", name: "Engine block", length_mm: 6,
+    engineblock: { label: "Engine block", icon: "block", where: "inside", make: (w) => ({ type: "EngineBlock", name: "Engine block", length_mm: 6,
       outer_radius_mm: w.parent ? innerR(w.parent) : 14.5, inner_radius_mm: w.parent ? innerR(w.parent) - 3 : 11.5, axial_method: "TOP", axial_offset_mm: 0, material: "Cardboard" }) },
     parachute: { label: "Parachute", icon: "chute", where: "inside", make: () => ({ type: "Parachute", name: "Parachute", canopy_diameter_mm: 457.2, cd: 0.8, line_count: 6,
       line_length_mm: 457, length_mm: 30, radius_mm: 15, auto_radius: true, material: "Ripstop nylon", weighed: false, axial_method: "TOP", axial_offset_mm: 0 }) },
-    shockcord: { label: "Shock Cord", icon: "cord", where: "inside", make: () => ({ type: "ShockCord", name: "Shock cord", cord_length_mm: 1000, length_mm: 40, radius_mm: 12,
+    shockcord: { label: "Shock cord", icon: "cord", where: "inside", make: () => ({ type: "ShockCord", name: "Shock cord", cord_length_mm: 1000, length_mm: 40, radius_mm: 12,
       mass_g: 8, weighed: true, auto_radius: true, axial_method: "TOP", axial_offset_mm: 0 }) },
-    mass: { label: "Mass Component", icon: "mass", where: "inside", make: () => ({ type: "MassComponent", name: "Mass", mass_g: 10, length_mm: 25, radius_mm: 12.5,
+    mass: { label: "Weight", icon: "mass", where: "inside", make: () => ({ type: "MassComponent", name: "Mass", mass_g: 10, length_mm: 25, radius_mm: 12.5,
       weighed: true, auto_radius: true, axial_method: "TOP", axial_offset_mm: 0 }) },
     // the team's parts sheet
     my_nose: { label: "ARC foam nose cone", icon: "nose", where: "stage", mine: true, make: () => fromTeam(0, { name: "66 mm ARC foam nose cone", auto_radius: false }) },
@@ -187,8 +188,8 @@
   const PALETTE = [
     ["Your parts", ["my_nose", "my_bt80", "my_trans", "my_trans_up", "my_bt70", "my_mount", "my_fins", "my_rail", "my_rail_guide", "my_egg", "my_protector", "my_alt", "my_avbay", "my_chute18", "my_chute21", "my_ballast", "my_bt5"]],
     ["Body and fins", ["nose", "bodytube", "transition", "trapezoid", "elliptical", "railbutton", "launchlug"]],
-    ["Inner", ["innertube", "coupler", "ring", "bulkhead", "engineblock"]],
-    ["Mass", ["parachute", "shockcord", "mass"]],
+    ["Inside", ["innertube", "coupler", "ring", "bulkhead", "engineblock"]],
+    ["Recovery and weight", ["parachute", "shockcord", "mass"]],
   ];
   let group = 0;
   try { group = Number(localStorage.getItem("athens-palette-group")) || 0; } catch {}
@@ -256,7 +257,7 @@
   }
 
   function buildPalette() {
-    const chips = h("div", "cats"); chips.setAttribute("role", "group"); chips.setAttribute("aria-label", "Component group");
+    const chips = h("div", "cats"); chips.setAttribute("role", "group"); chips.setAttribute("aria-label", "Kind of part");
     PALETTE.forEach(([name], i) => {
       const b = button(name, "cat", () => { group = i; try { localStorage.setItem("athens-palette-group", i); } catch {} buildPalette(); updatePalette(); });
       b.setAttribute("aria-pressed", String(i === group)); chips.append(b);
@@ -280,7 +281,7 @@
     const t = $("target");
     t.replaceChildren();
     if (!parts.length) { t.append("Start with a nose cone, then body tubes."); return; }
-    t.append("Airframe parts go after ", h("b", "", after ? after.name : "the end"), ins ? "; inside parts go in " : "", ins ? h("b", "", ins.name) : "", ". Tap a part to change where.");
+    t.append("Tubes go after ", h("b", "", after ? after.name : "the end"), ins ? "; inside parts go in " : "", ins ? h("b", "", ins.name) : "", ". Tap a part to change where.");
   }
 
   // ---------------- motor ----------------
@@ -320,23 +321,43 @@
     const sum = view.summary;
     const fins = comps.filter(isFins);
     const maxR = Math.max(10, sum.max_diameter_mm / 2);
-    const finReach = Math.max(0, ...fins.map(f => Math.max(...f.points_mm.map(p => p[1])) + (f.body_radius_mm || 0)));
-    const halfH = Math.max(maxR, finReach) + 16;
+    // How far the drawing reaches above and below the centre line: fins and rail guides stick out on one side
+    // more than the other, so each side gets only the room it needs and the drawing has no empty band.
+    let up = maxR, down = maxR;
+    for (const f of fins) {
+      const reach = Math.max(...f.points_mm.map(p => p[1])) + (f.body_radius_mm || 0);
+      for (let k = 0; k < f.fin_count; k++) {
+        const proj = Math.cos(((f.base_rotation_deg || 0) + k * 360 / f.fin_count) * Math.PI / 180);
+        if (Math.abs(proj) < 0.02) continue;
+        if (proj > 0) up = Math.max(up, reach * proj); else down = Math.max(down, -reach * proj);
+      }
+    }
+    for (const c of comps) if (c.type === "RailButton" || c.type === "LaunchLug") {
+      const p = comps.find(q => q.id === c.parent) || {}, R = p.outer_radius_mm || maxR;
+      const out = R + (c.type === "RailButton" ? (c.height_mm || 9.7) : 2 * c.outer_radius_mm);
+      if (Math.cos((c.angle_deg || 0) * Math.PI / 180) >= 0) up = Math.max(up, out); else down = Math.max(down, out);
+    }
+    const halfH = up + 10, below = down + 10;
     const length = Math.max(sum.length_mm, 100);
-    const padX = 16, rulerH = 26;
-    const vbW = length + 2 * padX, vbH = 2 * halfH + rulerH + 6;
+    const padX = 16;
     // Lying down (nose left) fills a wide screen; standing up (nose at the top) fills a phone held upright.
     const box = $("canvas").clientWidth || 360;
+    // room above the rocket for the ruler and its numbers: about 17 screen pixels, whatever the scale
+    const rulerH = vertical ? 26 : Math.max(18, 8 + 17 * (length + 2 * padX) / (box * zoom));
+    const vbW = length + 2 * padX, vbH = halfH + below + rulerH;
     let wpx, hpx, px;
     if (vertical) {
       const tall = Math.max(420, Math.round(innerHeight * 0.72));
       px = Math.max(vbH / box, vbW / tall) / zoom;               // mm per screen pixel
       wpx = Math.max(box, Math.round(vbH / px)); hpx = Math.round(vbW / px);
       const extra = (wpx * px - vbH) / 2;
-      svg.setAttribute("viewBox", `${-(vbH - halfH - rulerH) - extra} ${-padX} ${wpx * px} ${vbW}`);
+      svg.setAttribute("viewBox", `${-below - extra} ${-padX} ${wpx * px} ${vbW}`);
     } else {
       wpx = Math.round(box * zoom);
-      hpx = Math.max(120, Math.round(wpx * vbH / vbW) + 20);
+      hpx = Math.max(96, Math.round(wpx * vbH / vbW) + 4);
+      // At Fit on a short screen, keep the drawing under about a quarter of the window height so the parts to add
+      // show without scrolling; the rocket gets a little narrower, the ruler numbers keep their size.
+      if (zoom === 1) hpx = Math.min(hpx, Math.max(160, Math.round(innerHeight * 0.27)));
       px = Math.max(vbW / wpx, vbH / hpx);
       svg.setAttribute("viewBox", `${-padX} ${-halfH - rulerH} ${vbW} ${vbH}`);
     }
@@ -501,7 +522,7 @@
   }
 
   // ---------------- editor ----------------
-  function showEditor() { const card = $("editor-card"); if (!card.hidden && innerWidth < 700) card.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+  function showEditor() { const card = $("editor-card"); if (!card.hidden && innerWidth < 700) card.scrollIntoView({ behavior: glide(), block: "nearest" }); }
   const mat = (c) => c.material || RB.DEFAULT_MATERIAL[c.type];
 
   function fieldsFor(c, v) {
@@ -682,7 +703,7 @@
     if (!c || !v) { card.hidden = true; return; }
     card.hidden = false;
     const ed = $("editor");
-    const head = h("div", "head", h("div", "", h("h3", "", c.name), h("div", "sub", `${TYPE[c.type] || c.type} · starts ${len(v.x_mm)} from the nose tip`)),
+    const head = h("div", "head", h("div", "", h("h3", "", c.name), h("div", "sub", `${TYPE[c.type] || c.type}, starts ${len(v.x_mm)} from the nose tip`)),
       button("×", "x", () => { selected = null; update(); }));
     head.lastChild.setAttribute("aria-label", "Close part editor");
     const grid = h("div", "fields");
@@ -939,9 +960,9 @@
       nm.append(h("span", "kind", TYPE[c.type] || c.type));
       const d = c.outer_radius_mm ? 2 * c.outer_radius_mm : c.type === "NoseCone" ? 2 * c.aft_radius_mm : c.radius_mm ? 2 * c.radius_mm : null;
       const cells = [len(c.x_mm), c.length_mm ? len(c.length_mm) : "—", d ? len(d) : "—", `${fmt(c.mass_g, 1)} g`];
-      nm.append(h("span", "facts", `at ${cells[0]} · ${cells[1]}${d ? " · ⌀ " + cells[2] : ""} · ${cells[3]}`));
+      nm.append(h("span", "facts", `at ${cells[0]}, ${cells[1]} long${d ? ", ⌀ " + cells[2] : ""}, ${cells[3]}`));
       tr.append(nm, ...cells.map(t => h("td", "", t)));
-      const pick = () => { selected = c.id; update(); $("editor-card").scrollIntoView({ behavior: "smooth", block: "nearest" }); };
+      const pick = () => { selected = c.id; update(); $("editor-card").scrollIntoView({ behavior: glide(), block: "nearest" }); };
       tr.addEventListener("click", pick);
       tr.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
       return tr;
@@ -953,14 +974,14 @@
     $("results-card").hidden = !f;
     if (f) {
       const p = f.predicted, w = f.conditions, t = f.target_apogee_ft, err = p.apogee_ft - t;
-      $("results-head").textContent = `At ${alt(w.elevation_ft)} elevation, ${fmt(w.wind_mph)} mph wind, ${fmt(w.humidity_pct, 0)}% humidity, ${fmt(w.temperature_f, 0)} °F · calibrated with your flights`;
+      $("results-head").textContent = `At ${alt(w.elevation_ft)} elevation, ${fmt(w.wind_mph)} mph wind, ${fmt(w.humidity_pct, 0)}% humidity, ${fmt(w.temperature_f, 0)} °F. Calibrated with your flights.`;
       const cell = (k, v, sm, cls) => { const dd = h("dd", "", v); if (sm) dd.append(h("small", "", sm)); return h("div", cls || "", h("dt", "", k), dd); };
       $("results").replaceChildren(
         cell("Apogee", alt(p.apogee_ft), `${err >= 0 ? "+" : ""}${alt(err)} from ${alt(t)}`, Math.abs(err) <= 25 ? "good" : "off"),
         cell("Duration", fmt(p.duration_s, 1) + " s", "window 37–40 s", p.duration_s >= 37 && p.duration_s <= 40 ? "good" : "off"),
         cell("Score", fmt(f.score.total, 1), "lower is better"),
         cell("Off the rail", speed(p.velocity_off_rail_fps), fmt(p.stability_off_rail_cal, 2) + " cal"),
-        cell("Peak accel.", fmt(p.max_acceleration_g, 1) + " g"),
+        cell("Peak acceleration", fmt(p.max_acceleration_g, 1) + " g"),
         cell("Descent", speed(p.descent_rate_fps)));
     }
   }
@@ -998,7 +1019,7 @@
     dispatchEvent(new CustomEvent("builder-updated"));
     $("name").value = rocketName;
     const ss = $("save-state");
-    ss.textContent = !parts.length ? "" : link.id && link.sig === saveSig() ? (link.own ? "Saved" : "Team design · save a copy to keep changes") : "Unsaved changes";
+    ss.textContent = !parts.length ? "" : link.id && link.sig === saveSig() ? (link.own ? "Saved" : "Team design: save a copy to keep changes") : "Unsaved changes";
     ss.className = "save-state" + (link.id && link.sig === saveSig() ? " ok" : "");
   }
   // What is saved: the parts as built (with their material densities), motor and name.
@@ -1014,7 +1035,7 @@
     for (const dia of [...new Set(menu.map(m => m.diameter_mm))].sort((a, b) => b - a)) {
       const g = document.createElement("optgroup"); g.label = `${dia} mm motors`;
       for (const m of menu.filter(x => x.diameter_mm === dia && x.simulatable).sort((a, b) => a.designation.localeCompare(b.designation, undefined, { numeric: true }))) {
-        const o = document.createElement("option"); o.value = m.key; o.textContent = `${m.designation} · ${m.manufacturer} · ${fmt(m.total_impulse_ns)} N·s${m.reloadable ? " · reload" : ""}`; g.append(o);
+        const o = document.createElement("option"); o.value = m.key; o.textContent = `${m.designation}, ${m.manufacturer}, ${fmt(m.total_impulse_ns)} N·s${m.reloadable ? ", reload" : ""}`; g.append(o);
       }
       sel.append(g);
     }
@@ -1029,7 +1050,7 @@
     d.value = delay;
     $("liftoff").value = liftoff ?? "";
     $("motor-info").textContent = m ? [`${m.diameter_mm} mm, ${len(m.length_mm)} long`, `${fmt(m.total_impulse_ns)} N·s`, m.average_thrust_n ? `avg ${fmt(m.average_thrust_n)} N` : null,
-      m.launch_mass_g ? `${fmt(m.launch_mass_g, 0)} g` : null, m.reloadable ? "reloadable: adult purchase" : "single use"].filter(Boolean).join(" · ") : "";
+      m.launch_mass_g ? `${fmt(m.launch_mass_g, 0)} g` : null, m.reloadable ? "reloadable: adult purchase" : "single use"].filter(Boolean).join(", ") : "";
   }
   $("motor").addEventListener("change", () => commit(() => { motorKey = $("motor").value; const m = motorEntry(); delay = m.delays_s.filter(x => x > 0)[Math.floor((m.delays_s.filter(x => x > 0).length - 1) / 2)] ?? 0; syncFly(); }));
   $("delay").addEventListener("change", () => commit(() => { delay = Number($("delay").value); }));
@@ -1040,14 +1061,22 @@
 
   // ---------------- tabs, zoom, units, templates ----------------
   function openTab(which) {
-    for (const t of TABS) { $("tab-" + t).setAttribute("aria-selected", String(t === which)); $("pane-" + t).hidden = t !== which; }
+    for (const t of TABS) { $("tab-" + t).setAttribute("aria-selected", String(t === which)); $("tab-" + t).tabIndex = t === which ? 0 : -1; $("pane-" + t).hidden = t !== which; }
     if (which === "build") draw();
     if (which === "wood" || which === "print" || which === "guide" || which === "data") dispatchEvent(new CustomEvent("builder-updated"));
     try { history.replaceState(null, "", "#" + which); } catch {}
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: glide() });
   }
   const TABS = ["build", "fly", "auto", "wood", "print", "guide", "data"];
-  for (const t of TABS) $("tab-" + t).addEventListener("click", () => openTab(t));
+  for (const t of TABS) {
+    $("tab-" + t).addEventListener("click", () => openTab(t));
+    $("tab-" + t).addEventListener("keydown", (e) => {   // arrow keys move between tabs
+      const i = TABS.indexOf(t), n = TABS.length;
+      const to = { ArrowRight: (i + 1) % n, ArrowLeft: (i + n - 1) % n, Home: 0, End: n - 1 }[e.key];
+      if (to == null) return;
+      e.preventDefault(); openTab(TABS[to]); $("tab-" + TABS[to]).focus({ preventScroll: true });
+    });
+  }
   document.querySelectorAll("[data-zoom]").forEach(b => b.addEventListener("click", () => {
     zoom = Number(b.dataset.zoom); document.querySelectorAll("[data-zoom]").forEach(x => x.setAttribute("aria-pressed", String(x === b))); draw(); }));
   $("show-cgcp").addEventListener("change", draw);
