@@ -288,7 +288,8 @@
 
   // ---------------- analysis ----------------
   function specObject() {
-    const strip = new Set(["x_mm", "cg_x_mm", "offset_in_parent_mm", "label", "density", "body_radius_mm", "depth", "movable", "internal", "calculated_mass_g", "catalogue_part"]);
+    const strip = new Set(["x_mm", "cg_x_mm", "offset_in_parent_mm", "label", "density", "body_radius_mm", "depth", "movable", "internal", "calculated_mass_g", "catalogue_part",
+      "print3d_mods", "print3d_chat", "print3d_notes"]);   // 3D print tab feedback: saved with the design, not simulated
     const comps = (view ? view.components : parts).map(c => {
       const o = {};
       for (const [k, v] of Object.entries(c)) {
@@ -1007,6 +1008,9 @@
     $("undo").disabled = !undoStack.length; $("redo").disabled = !redoStack.length;
     dispatchEvent(new CustomEvent("builder-updated"));
     $("name").value = rocketName;
+    showSaveState();
+  }
+  function showSaveState() {
     const ss = $("save-state");
     ss.textContent = !parts.length ? "" : link.id && link.sig === saveSig() ? (link.own ? "Saved" : "Team design: save a copy to keep changes") : "Unsaved changes";
     ss.className = "save-state" + (link.id && link.sig === saveSig() ? " ok" : "");
@@ -1133,6 +1137,8 @@
     // For the Wood tab (wood.js): read the rocket, try changes without keeping them, and make changes.
     wood: {
       parts: () => parts, view: () => view, byId, motor: () => motorEntry(), commit, select(id) { selected = id; },
+      // 3D print chat: a note on the parts that is saved with the design but is no undo step and changes nothing to analyse
+      note(fn) { fn(); save(); showSaveState(); },
       trial(mutate) { const t = JSON.parse(JSON.stringify(parts)); mutate(t); return RB.analyze({ components: t, motor: motorEntry(), delay_s: delay, liftoff_mass_g: liftoff }); },
       fields(c) { const v = view.components.find(x => x.id === c.id); return fieldsFor(c, v).map(f => fieldEl(f, c, v)); },
       len, toUnits, unit: () => U(), fmt, TYPE, delay: () => delay,

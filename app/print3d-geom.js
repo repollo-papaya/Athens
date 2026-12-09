@@ -46,11 +46,26 @@
     return { lo, hi, size: hi.map((h, i) => h - lo[i]) };
   }
   // Even angles plus exact corner angles (each corner twice, a hair either side, for sharp walls).
-  function angles(n, corners = []) {
-    const eps = 1e-5, set = [];
-    for (let i = 0; i < n; i++) set.push(i * TAU / n);
+  // exact: extra angles used once each (ends of a ramp), with even angles too close to them left out.
+  function angles(n, corners = [], exact = []) {
+    const eps = 1e-5, set = [], ex = exact.map(c => ((c % TAU) + TAU) % TAU);
+    const near = (a) => ex.some(c => Math.abs(((a - c + Math.PI) % TAU + TAU) % TAU - Math.PI) < 2e-3);
+    for (let i = 0; i < n; i++) if (!near(i * TAU / n)) set.push(i * TAU / n);
+    set.push(...ex);
     for (const c of corners) { const a = ((c % TAU) + TAU) % TAU; set.push((a - eps + TAU) % TAU, (a + eps) % TAU); }
     return [...new Set(set.map(a => Math.round(a * 1e9) / 1e9))].sort((a, b) => a - b);
+  }
+
+  // Ribs: n strips of thickness t standing h proud of a wall, evenly round the axis. Returns the depth
+  // at angle theta (h on the rib, 0 between, with a 0.3 mm ramp each side) and the angles where it bends,
+  // for angles(..., exact); rRef sets the angular width.
+  function ribber(ribs, rRef) {
+    if (!ribs || !(ribs.n > 0) || !(ribs.h > 0)) return { at: () => 0, corners: [] };
+    const R = Math.max(1, rRef), half = Math.min(Math.PI / ribs.n * 0.6, (ribs.t || 1.6) / 2 / R), ramp = 0.3 / R;
+    const phis = Array.from({ length: ribs.n }, (_, k) => (ribs.at ?? Math.PI / ribs.n) + k * TAU / ribs.n);
+    const rel = (t, phi) => { let d = t - phi; d = ((d + Math.PI) % TAU + TAU) % TAU - Math.PI; return Math.abs(d); };
+    return { at: (t) => { let d = Infinity; for (const phi of phis) d = Math.min(d, rel(t, phi)); return d <= half ? ribs.h : d >= half + ramp ? 0 : ribs.h * (half + ramp - d) / ramp; },
+      corners: phis.flatMap(phi => [phi - half - ramp, phi - half, phi + half, phi + half + ramp]) };
   }
 
   // ---------------------------------------------------------------- threads
@@ -98,13 +113,21 @@
     let zTop = Ls + 5;
     for (const [z, r] of inner) if (r >= rbo + 1.5) zTop = z; else if (z > Ls + 5) break;
     zTop = Math.min(bay.maxLen, Math.max(Ls + 5, zTop - bay.top));
-    const zb = 5;                                         // bay mouth up inside the shoulder, so the cap's head sits in it
+    const zb = o.mouthZ ?? 5;                             // bay mouth up inside the shoulder, so the cap's head sits in it (0: on the bed)
     const thread = (z) => (t) => bay.r + bay.depth * groove(z, t, bay.pitch);
     const prof = [{ r: 0, z: Zt, axis: true }];
     const nOut = P ? 24 : 70;
     for (let i = 1; i <= nOut; i++) { const z = Zt - (Zt - Ls) * Math.pow(i / nOut, 1.5); prof.push({ r: rOut(Math.max(Ls, z)), z: Math.max(Ls, z) }); }
-    prof.push({ r: shoulderR, z: Ls }, { r: shoulderR, z: 0 }, { r: shoulderR - w, z: 0 }, { r: shoulderR - w, z: Ls - tb },
+    // optional: ribs inside the shoulder, and 45° fillets where the shoulder and the bay tube meet the bulkhead
+    const rib = ribber(o.ribs, shoulderR - w), f = Math.max(0, Math.min(o.fillet || 0, (shoulderR - w - rbo) / 3, Ls - tb - zb - 2));
+    if (!o.ribs && !f) prof.push({ r: shoulderR, z: Ls }, { r: shoulderR, z: 0 }, { r: shoulderR - w, z: 0 }, { r: shoulderR - w, z: Ls - tb },
       { r: rbo, z: Ls - tb }, { r: rbo, z: zb });
+    else {
+      const rIn = (d) => (t) => shoulderR - w - Math.max(d, rib.at(t));
+      prof.push({ r: shoulderR, z: Ls }, { r: shoulderR, z: 0 }, { r: rIn(0), z: 0 });
+      if (f) prof.push({ r: rIn(0), z: Ls - tb - f }, { r: rIn(f), z: Ls - tb }, { r: rbo + f, z: Ls - tb }, { r: rbo, z: Ls - tb - f }, { r: rbo, z: zb });
+      else prof.push({ r: rIn(0), z: Ls - tb }, { r: rbo, z: Ls - tb }, { r: rbo, z: zb });
+    }
     for (let z = zb; z <= zb + bay.threadLen + 1e-9; z += P ? 0.75 : 0.25) prof.push({ r: thread(z), z });
     prof.push({ r: bay.r, z: zb + bay.threadLen }, { r: bay.r, z: zTop }, { r: 0, z: zTop, axis: true }, { r: 0, z: zTop + bay.top, axis: true },
       { r: rbo, z: zTop + bay.top }, { r: rbo, z: Ls });
@@ -112,10 +135,10 @@
     prof.push({ r: innerFromBase[0][1], z: Ls });
     for (const [z, r] of innerFromBase.slice(1)) prof.push({ r, z });
     prof.push({ r: 0, z: zTipIn + 0.01, axis: true });
-    const tris = sweep(prof, angles(P ? 40 : 120));
+    const tris = sweep(prof, angles(P ? 40 : 120, [], rib.corners));
     const bayLen = zTop - zb - bay.threadLen;                    // smooth part above the thread
     return { tris, info: { height: Zt, diameter: 2 * R, shoulderLen: Ls, bayR: bay.r, bayTopFromTip: r1(Zt - zTop), bayLen: r1(zTop - zb), mouthZ: zb, smoothBayLen: r1(bayLen),
-      threadLen: bay.threadLen, pitch: bay.pitch }, section: prof };
+      threadLen: bay.threadLen, pitch: bay.pitch, wall: w, ribs: o.ribs || null, fillet: f, shoulderInR: shoulderR - w }, section: prof };
   }
   // Hex-head cap that screws into the bay. Printed head down; hollow, so it holds ballast too.
   function bayCap(o = {}) {
@@ -123,12 +146,12 @@
     const flats = o.flats || 15, Th = 4, top = Th + bay.threadLen - 1, floor = 1.6;
     const hex = (t) => flats / Math.cos(((t % (Math.PI / 3)) + Math.PI / 3) % (Math.PI / 3) - Math.PI / 6);
     const male = (z) => (t) => bay.r - bay.clearance + bay.depth * groove(z - Th, t, bay.pitch);
-    const ri = bay.r - bay.clearance - 1.2;
+    const ri = bay.r - bay.clearance - Math.max(0.8, Math.min(o.capWall || 1.2, bay.r - bay.clearance - 2));
     const prof = [{ r: 0, z: 0, axis: true }, { r: hex, z: 0 }, { r: hex, z: Th }];
     for (let z = Th; z <= top + 1e-9; z += P ? 0.75 : 0.25) prof.push({ r: male(z), z });
     prof.push({ r: ri, z: top }, { r: ri, z: floor }, { r: 0, z: floor, axis: true });
     const corners = [0, 1, 2, 3, 4, 5].map(k => k * Math.PI / 3);
-    return { tris: sweep(prof, angles(P ? 42 : 120, corners)), info: { height: top, acrossFlats: 2 * flats, cavityR: ri, cavityLen: top - floor }, section: prof };
+    return { tris: sweep(prof, angles(P ? 42 : 120, corners)), info: { height: top, acrossFlats: 2 * flats, cavityR: ri, cavityLen: top - floor, wall: bay.r - bay.clearance - ri }, section: prof };
   }
 
   // ---------------------------------------------------------------- transition
@@ -152,17 +175,49 @@
     const prof = [];
     const add = ([r, z]) => prof.push({ r, z });
     outer.forEach(add);
-    if (capAft) [[hole, x1], [hole, x1 - tcap - boss], [bossR, x1 - tcap - boss], [bossR, x1 - tcap], [aftIn, x1 - tcap]].forEach(add);
-    else add([aftIn, x1]);
-    if (La > 0) add([aftIn, xe]);
-    ins.forEach(add);
-    if (Lf > 0) add([foreIn, xb]);
-    if (capFore) [[foreIn, x0 + tcap], [bossR, x0 + tcap], [bossR, x0 + tcap + boss], [hole, x0 + tcap + boss], [hole, x0]].forEach(add);
-    else add([foreIn, x0]);
+    let corners = [], fillet = 0;
+    if (!o.ribs && !o.fillet) {
+      if (capAft) [[hole, x1], [hole, x1 - tcap - boss], [bossR, x1 - tcap - boss], [bossR, x1 - tcap], [aftIn, x1 - tcap]].forEach(add);
+      else add([aftIn, x1]);
+      if (La > 0) add([aftIn, xe]);
+      ins.forEach(add);
+      if (Lf > 0) add([foreIn, xb]);
+      if (capFore) [[foreIn, x0 + tcap], [bossR, x0 + tcap], [bossR, x0 + tcap + boss], [hole, x0 + tcap + boss], [hole, x0]].forEach(add);
+      else add([foreIn, x0]);
+    } else {
+      // the inside wall from the back end to the front end (z falling), then thickened rings at the
+      // shoulder joints (fillets, 45° both sides so they print without support), then ribs along it
+      let chain = [[aftIn, capAft ? x1 - tcap : x1]];
+      if (La > 0) chain.push([aftIn, xe]);
+      chain.push(...ins);
+      if (Lf > 0) chain.push([foreIn, xb]);
+      chain.push([foreIn, capFore ? x0 + tcap : x0]);
+      const top = chain[0][1], bot = chain[chain.length - 1][1];
+      const rI = (c, z) => { for (let i = 0; i + 1 < c.length; i++) { const [ra, za] = c[i], [rb, zb] = c[i + 1]; if (za > zb && za >= z && z >= zb) return ra + (rb - ra) * (za - z) / (za - zb); } return c[0][0]; };
+      const thicken = (c, zj, f) => {
+        for (let k = 0; k < 6 && f > 0.2; k++, f /= 2) {
+          const rUp = rI(c, zj + 1e-6), rDn = rI(c, zj - 1e-6), rr = Math.min(rUp, rDn) - f;
+          const zU = zj + f + (rUp - rr), zD = zj - f - (rDn - rr);
+          if (zU > top - 1 || zD < bot + 1 || rr < (capAft || capFore ? bossR + 2 : 3)) continue;
+          fillet = Math.max(fillet, f);
+          return [...c.filter(p => p[1] > zU), [rI(c, zU), zU], [rr, zj + f], [rr, zj - f], [rI(c, zD), zD], ...c.filter(p => p[1] < zD)];
+        }
+        return c;
+      };
+      if (o.fillet > 0) { if (La > 0) chain = thicken(chain, xe, o.fillet); if (Lf > 0) chain = thicken(chain, xb, o.fillet); }
+      const rMin = Math.min(...chain.map(p => p[0]));
+      const ribs = o.ribs ? { ...o.ribs, h: Math.max(0, Math.min(o.ribs.h, rMin - (capAft || capFore ? bossR + 1.5 : 3))) } : null;
+      const rib = ribber(ribs, rMin); corners = rib.corners;
+      const R = (r) => rib.corners.length ? (t) => r - rib.at(t) : r;
+      if (capAft) [[hole, x1], [hole, x1 - tcap - boss], [bossR, x1 - tcap - boss], [bossR, x1 - tcap]].forEach(add);
+      for (const [r, z] of chain) prof.push({ r: R(r), z });
+      if (capFore) [[bossR, x0 + tcap], [bossR, x0 + tcap + boss], [hole, x0 + tcap + boss], [hole, x0]].forEach(add);
+    }
     // print orientation: capped end down, else the bigger end down
-    const flip = capAft || (!capFore && aftR > foreR);
+    const flip = o.flip ?? (capAft || (!capFore && aftR > foreR));
     const Q = prof.map(v => ({ r: v.r, z: flip ? x1 - v.z : v.z }));
-    return { tris: sweep(Q, angles(P ? 40 : 120)), info: { height: x1, diameter: 2 * Math.max(foreR, aftR), capped: capFore || capAft, upsideDown: flip }, section: Q };
+    return { tris: sweep(Q, angles(P ? 40 : 120, [], corners)), info: { height: x1, diameter: 2 * Math.max(foreR, aftR), capped: capFore || capAft, upsideDown: flip,
+      wall: w, ribs: o.ribs || null, fillet }, section: Q };
   }
 
   // ---------------------------------------------------------------- fin alignment guide
@@ -170,7 +225,7 @@
   // the tube and evenly spaced while the glue sets. Printed flat.
   function finGuide(o) {
     const { tubeR, count: n, finThick, span, height: H = 12, rotation = 0 } = o;
-    const bore = tubeR + 0.25, ring = bore + 4, s = finThick / 2 + 0.15, a = s + 3;
+    const bore = tubeR + 0.25, ring = bore + (o.ringW || 4), s = finThick / 2 + (o.slotPlay ?? 0.15), a = s + 3;
     const slotEnd = tubeR + span + 3, armEnd = slotEnd + 3;
     const arms = Array.from({ length: n }, (_, k) => rotation + k * TAU / n);
     // distance from the centre to the far side of a box |y| <= half, 0 <= x <= len, along a ray at d
@@ -186,7 +241,7 @@
       .concat([s, -s].flatMap(y => [phi + Math.atan2(y, slotEnd), phi + Math.asin(y / bore)])));
     const prof = [{ r: rIn, z: 0 }, { r: rOut, z: 0 }, { r: rOut, z: H }, { r: rIn, z: H }];
     const th = angles(o.preview ? 240 : 1440, corners);
-    return { tris: sweep(prof, th), info: { height: H, diameter: 2 * armEnd, bore: 2 * bore, slot: 2 * s }, outline: th.map(t => [t, rIn(t), rOut(t)]) };
+    return { tris: sweep(prof, th), info: { height: H, diameter: 2 * armEnd, bore: 2 * bore, slot: 2 * s, ringW: ring - bore }, outline: th.map(t => [t, rIn(t), rOut(t)]) };
   }
 
   // ---------------------------------------------------------------- prisms (flat outlines pushed straight up)
@@ -233,7 +288,7 @@
   // notch on the rail-button line leave the tube showing, so a pencil marks exactly where each goes.
   function markRing(o) {
     const { tubeR, finAngles, railAngle, height: H = 8 } = o;
-    const bore = tubeR + 0.25, Ro = bore + 7, depth = 3.5;
+    const bore = tubeR + 0.25, Ro = bore + (o.ringW || 7), depth = 3.5;
     const fHalf = 1.0 / bore, rHalf = 2.2 / bore;              // slots 2 mm wide for fins, 4.4 mm for the rail line
     const rel = (t, phi) => { let d = t - phi; d = ((d + Math.PI) % TAU + TAU) % TAU - Math.PI; return d; };
     const rIn = (t) => {
@@ -244,7 +299,7 @@
     const corners = finAngles.flatMap(p => [p - fHalf, p + fHalf]).concat(railAngle != null ? [railAngle - rHalf, railAngle + rHalf] : []);
     const prof = [{ r: rIn, z: 0 }, { r: Ro, z: 0 }, { r: Ro, z: H }, { r: rIn, z: H }];
     const th = angles(o.preview ? 180 : 720, corners);
-    return { tris: sweep(prof, th), info: { height: H, diameter: 2 * Ro, bore: 2 * bore, notchDepth: depth }, outline: th.map(t => [t, rIn(t), Ro]) };
+    return { tris: sweep(prof, th), info: { height: H, diameter: 2 * Ro, bore: 2 * bore, notchDepth: depth, ringW: Ro - bore }, outline: th.map(t => [t, rIn(t), Ro]) };
   }
   // Line and square guide: a long bar whose bottom is curved to sit on the tube and whose flat face
   // stands exactly square to the tube (it points at the tube's centre). Draw the fin lines along that
@@ -266,7 +321,7 @@
     const bore = tubeR + 0.3, Ro = bore + wall, lip = 6;
     // a thicker band at the cutting end keeps that face true and gives the blade a wide rest
     const prof = [{ r: bore, z: 0 }, { r: Ro + 3, z: 0 }, { r: Ro + 3, z: lip }, { r: Ro, z: lip + 2 }, { r: Ro, z: H }, { r: bore, z: H }];
-    return { tris: sweep(prof, angles(o.preview ? 60 : 240)), info: { height: H, diameter: 2 * (Ro + 3), bore: 2 * bore }, section: prof };
+    return { tris: sweep(prof, angles(o.preview ? 60 : 240)), info: { height: H, diameter: 2 * (Ro + 3), bore: 2 * bore, wall }, section: prof };
   }
   // CG balance stand: a narrow ridge to balance the finished rocket on (motor in) and find its CG.
   function cgStand(o = {}) {
@@ -294,7 +349,7 @@
   // Minimal ZIP (stored, no compression) so several STLs download as one file.
   const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
   const crc32 = (d) => { let c = 0xffffffff; for (let i = 0; i < d.length; i++) c = CRC[(c ^ d[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
-  function zip(files) {          // files: [{ name, data: Uint8Array }]
+  function zip(files, type = "application/zip") {          // files: [{ name, data: Uint8Array }]
     const enc = new TextEncoder(), parts = [], central = [];
     let off = 0;
     for (const f of files) {
@@ -313,7 +368,55 @@
     const e = new DataView(new ArrayBuffer(22));
     e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
     e.setUint32(12, csize, true); e.setUint32(16, off, true);
-    return new Blob([...parts, ...central, new Uint8Array(e.buffer)], { type: "application/zip" });
+    return new Blob([...parts, ...central, new Uint8Array(e.buffer)], { type });
+  }
+
+  // 3MF (the 3D Manufacturing Format): a ZIP with the mesh in millimetres, already standing the way it
+  // prints and centred at (cx, cy) on the bed. Every slicer opens it. PrusaSlicer also reads per-object
+  // settings from Metadata/Slic3r_PE_model.config; everyone gets the settings as a text file and in the
+  // model's description. objects: [{ name, tris, settings: { layer_height, perimeters, ... }, notes }]
+  const xmlEsc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  function threemf(objects, meta = {}) {
+    const enc = new TextEncoder(), f6 = (v) => (Math.round(v * 1e5) / 1e5).toString();
+    const cx = meta.cx ?? 110, cy = meta.cy ?? 110, gap = 8;
+    // lay several objects side by side along x, centred as a group
+    const boxes = objects.map(o => bounds(o.tris));
+    const total = boxes.reduce((a, b) => a + b.size[0], 0) + gap * (objects.length - 1);
+    let x = cx - total / 2;
+    const res = [], items = [], cfg = [];
+    objects.forEach((o, i) => {
+      const b = boxes[i], id = i + 1, dx = x - b.lo[0], dy = cy - (b.lo[1] + b.hi[1]) / 2, dz = -b.lo[2];
+      x += b.size[0] + gap;
+      const index = new Map(), verts = [], tri = [];
+      for (const t of o.tris) {
+        const ids = t.map(p => { const k = p[0] + "," + p[1] + "," + p[2]; let n = index.get(k); if (n == null) { n = verts.length; index.set(k, n); verts.push(p); } return n; });
+        if (ids[0] !== ids[1] && ids[1] !== ids[2] && ids[0] !== ids[2]) tri.push(ids);
+      }
+      const v = verts.map(p => `<vertex x="${f6(p[0])}" y="${f6(p[1])}" z="${f6(p[2])}"/>`).join("");
+      const tr = tri.map(t => `<triangle v1="${t[0]}" v2="${t[1]}" v3="${t[2]}"/>`).join("");
+      res.push(`<object id="${id}" name="${xmlEsc(o.name)}" type="model"><mesh><vertices>${v}</vertices><triangles>${tr}</triangles></mesh></object>`);
+      items.push(`<item objectid="${id}" transform="1 0 0 0 1 0 0 0 1 ${f6(dx)} ${f6(dy)} ${f6(dz)}" printable="1"/>`);
+      const st = o.settings || {};
+      cfg.push(` <object id="${id}" instances_count="1">\n  <metadata type="object" key="name" value="${xmlEsc(o.name)}"/>\n` +
+        Object.entries(st).map(([k, val]) => `  <metadata type="object" key="${xmlEsc(k)}" value="${xmlEsc(val)}"/>\n`).join("") +
+        `  <volume firstid="0" lastid="${tri.length - 1}">\n   <metadata type="volume" key="name" value="${xmlEsc(o.name)}"/>\n  </volume>\n </object>\n`);
+    });
+    const desc = meta.description || objects.map(o => o.notes || "").join(" ");
+    const model = `<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n` +
+      `<metadata name="Title">${xmlEsc(meta.title || objects[0].name)}</metadata>\n<metadata name="Designer">Athens Rocket Designer</metadata>\n` +
+      `<metadata name="Description">${xmlEsc(desc)}</metadata>\n<metadata name="Application">Athens Rocket Designer</metadata>\n` +
+      `<resources>${res.join("")}</resources>\n<build>${items.join("")}</build>\n</model>\n`;
+    const types = `<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+      `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+      `<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>` +
+      `<Default Extension="config" ContentType="text/xml"/><Default Extension="txt" ContentType="text/plain"/></Types>`;
+    const rels = `<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+      `<Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>`;
+    const files = [{ name: "[Content_Types].xml", data: enc.encode(types) }, { name: "_rels/.rels", data: enc.encode(rels) },
+      { name: "3D/3dmodel.model", data: enc.encode(model) },
+      { name: "Metadata/Slic3r_PE_model.config", data: enc.encode(`<?xml version="1.0" encoding="UTF-8"?>\n<config>\n${cfg.join("")}</config>\n`) }];
+    if (meta.text) files.push({ name: "Metadata/Athens print settings.txt", data: enc.encode(meta.text) });
+    return zip(files, "model/3mf");
   }
 
   // Every edge used exactly twice, in opposite directions: a closed, consistently oriented surface.
@@ -331,7 +434,7 @@
     return { triangles: tris.length, degenerate, open, dup, volume: volumeOf(tris) };
   }
 
-  const api = { sweep, angles, groove, ogive, nose, bayCap, transition, finGuide, markRing, lineGuide, cutGuide, cgStand, extrude, triangulate, stl, zip, check, volumeOf, bounds, BAY };
+  const api = { sweep, angles, groove, ogive, nose, bayCap, transition, finGuide, markRing, lineGuide, cutGuide, cgStand, extrude, triangulate, stl, zip, threemf, ribber, check, volumeOf, bounds, BAY };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Print3D = api;
 })(typeof window !== "undefined" ? window : globalThis);
