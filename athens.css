@@ -1,0 +1,109 @@
+/* Athens: shared look for every page (tokens, type, header, buttons, fields, status labels).
+   Colours come from the rocket drawing. Blue (--act) is anything you can press. Orange (--accent) is
+   the target and the flight: dimension lines, the selected part, the best result, Simulate. Orange is
+   for lines and fills only, never for text. Dark colours apply on screen only, so paper is always light. */
+:root {
+  --bg: #edf2fb; --surface: #ffffff; --canvas: #ffffff; --field: #f6f8fd; --soft: #e3ebf9;
+  --fg: #0e1c47; --muted: #4c5b84; --line: #cdd8ec; --edge: #7c8cb5;
+  --act: #1f3fbf; --act-hover: #17309a; --act-fg: #ffffff; --act-soft: #e4ebfd;
+  --accent: #f0641e; --accent-fg: #0e1c47; --accent-soft: #ffeee3;
+  --ok-bg: #e0f4e8; --ok-line: #9fd6b4; --ok-fg: #17633a;
+  --warn-bg: #fdf1d8; --warn-line: #ecca85; --warn-fg: #7d4f05;
+  --bad: #b8262b; --bad-bg: #fce9e9; --bad-line: #eeb6b6; --bad-fg: #9b1f24;
+  --dock: #0e1c47; --dock-fg: #ffffff; --dock-muted: #b7c5ec; --dock-ok: #93e6b3; --dock-bad: #ffabab;
+  --sky: #cfe0fb; --ground: #0e1c47;
+  --font: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --wide: 116%;
+  color-scheme: light;
+}
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b1535; --surface: #13204a; --canvas: #0f1a3e; --field: #0f1a3e; --soft: #1b2a5a;
+    --fg: #e9effd; --muted: #a9b8de; --line: #2c3c70; --edge: #6679b4;
+    --act: #a5baff; --act-hover: #c3d1ff; --act-fg: #0b1535; --act-soft: #1f3069;
+    --accent: #ff8744; --accent-fg: #0b1535; --accent-soft: #32304a;
+    --ok-bg: #12362f; --ok-line: #2c6b52; --ok-fg: #93e6b3;
+    --warn-bg: #39301f; --warn-line: #6f5a26; --warn-fg: #f6cf83;
+    --bad: #ff9a9a; --bad-bg: #3b1d38; --bad-line: #7c3a52; --bad-fg: #ffabab;
+    --dock: #203273; --sky: #142457; --ground: #070e26;
+    color-scheme: dark;
+  }
+}
+@media screen {
+  :root[data-theme="dark"] {
+    --bg: #0b1535; --surface: #13204a; --canvas: #0f1a3e; --field: #0f1a3e; --soft: #1b2a5a;
+    --fg: #e9effd; --muted: #a9b8de; --line: #2c3c70; --edge: #6679b4;
+    --act: #a5baff; --act-hover: #c3d1ff; --act-fg: #0b1535; --act-soft: #1f3069;
+    --accent: #ff8744; --accent-fg: #0b1535; --accent-soft: #32304a;
+    --ok-bg: #12362f; --ok-line: #2c6b52; --ok-fg: #93e6b3;
+    --warn-bg: #39301f; --warn-line: #6f5a26; --warn-fg: #f6cf83;
+    --bad: #ff9a9a; --bad-bg: #3b1d38; --bad-line: #7c3a52; --bad-fg: #ffabab;
+    --dock: #203273; --sky: #142457; --ground: #070e26;
+    color-scheme: dark;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 1rem; line-height: 1.55; font-variant-numeric: tabular-nums; }
+h1, h2, h3 { margin: 0; font-weight: 700; font-stretch: var(--wide); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(1.625rem, 4vw, 2.25rem); letter-spacing: -0.015em; line-height: 1.12; }
+h2 { font-size: 1.1875rem; }
+h3 { font-size: 1rem; }
+p { margin: 0; }
+a { color: var(--act); text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+button, input, select, textarea { font: inherit; font-variant-numeric: tabular-nums; }
+button { -webkit-tap-highlight-color: transparent; }
+::placeholder { color: var(--muted); opacity: 0.85; }
+:focus-visible { outline: 3px solid var(--act); outline-offset: 2px; }
+.wrap { width: 100%; max-width: 76rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* header, in the same place on every page */
+.appbar { background: var(--surface); border-bottom: 1px solid var(--line); }
+.appbar .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.25rem; }
+.brand { font-weight: 800; font-stretch: 125%; color: var(--fg); text-decoration: none; white-space: nowrap; padding: 0.5rem 0; }
+.brand span { font-weight: 500; font-stretch: 100%; color: var(--muted); }
+.appnav { display: flex; align-items: center; gap: 0.25rem; margin-right: -0.6rem; font-size: 0.9375rem; }
+.appnav a { display: flex; align-items: center; min-height: 2.75rem; padding: 0 0.6rem; color: var(--muted); text-decoration: none; }
+.appnav a:hover { color: var(--act); }
+.appnav a[aria-current="page"] { color: var(--fg); font-weight: 650; }
+@media (max-width: 34rem) { .brand span { display: none; } }
+@media (max-width: 22rem) { .appbar .wrap { gap: 0.5rem; } .appnav { gap: 0; margin-right: -0.4rem; font-size: 0.875rem; } .appnav a { padding: 0 0.4rem; } }
+
+/* buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-height: 2.5rem; padding: 0.4rem 0.95rem; border-radius: 6px;
+  border: 1.5px solid var(--act); background: transparent; color: var(--act); font-size: 0.875rem; font-weight: 600; line-height: 1.2; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.btn:hover:not(:disabled) { background: var(--act-soft); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn.primary { background: var(--act); color: var(--act-fg); }
+.btn.primary:hover:not(:disabled) { background: var(--act-hover); border-color: var(--act-hover); }
+.btn.plain { border-color: var(--edge); border-width: 1px; color: var(--fg); }
+.btn.danger { border-color: var(--bad); border-width: 1px; color: var(--bad); }
+.btn.danger:hover:not(:disabled) { background: var(--bad-bg); }
+.btn.fly { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.btn.fly:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 86%, #fff); }
+.btn.on { border-color: var(--act); background: var(--act-soft); color: var(--act); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+@media (pointer: coarse) { .btn { min-height: 2.75rem; } }
+
+/* status labels */
+.pill { display: inline-block; font-size: 0.8125rem; font-weight: 600; line-height: 1; padding: 0.35rem 0.6rem; border-radius: 999px; background: var(--soft); color: var(--muted); white-space: nowrap; }
+.pill.running, .pill.open { background: var(--warn-bg); color: var(--warn-fg); }
+.pill.done, .pill.passed { background: var(--ok-bg); color: var(--ok-fg); }
+.pill.failed { background: var(--bad-bg); color: var(--bad-fg); }
+
+/* results of a flight: label, number, and how far off it is */
+.results { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(8.75rem, 1fr)); gap: 0.5rem; }
+.results div { padding: 0.6rem 0.75rem; border-radius: 6px; background: var(--field); min-width: 0; }
+.results div.good { background: var(--ok-bg); }
+.results div.off { background: var(--warn-bg); }
+.results dt { font-size: 0.8125rem; color: var(--muted); line-height: 1.3; }
+.results dd { margin: 0.1rem 0 0; font-size: 1.25rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.results dd small { display: block; font-size: 0.8125rem; font-weight: 400; line-height: 1.35; color: var(--muted); }
+.results .good :is(dt, small) { color: var(--ok-fg); }
+.results .off :is(dt, small) { color: var(--warn-fg); }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

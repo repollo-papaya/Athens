@@ -76,7 +76,7 @@
   // ---------------------------------------------------------------- shopping list
   function shopping(R) {
     const sec = h("section", "card panel-pad guide-sec");
-    sec.append(h("h2", "", "1. What you need"), h("p", "note", "Tick each thing when you have it. Sizes come from this rocket."));
+    sec.append(h("h2", "", "What you need"), h("p", "note", "Tick each thing when you have it. Sizes come from this rocket."));
     const group = (title, items) => { if (!items.length) return; sec.append(h("h3", "", title)); const ul = h("ul", "checklist"); ul.append(...items); sec.append(ul); };
     const M = W().motor();
 
@@ -148,7 +148,7 @@
   // ---------------------------------------------------------------- build steps
   function steps(R) {
     const sec = h("section", "card panel-pad guide-sec");
-    sec.append(h("h2", "", "2. Build it, step by step"), h("p", "note", "In this order. Measurements are from the back end of each tube unless it says otherwise. Let glue dry fully between steps."));
+    sec.append(h("h2", "", "Build it, step by step"), h("p", "note", "In this order. Measurements are from the back end of each tube unless it says otherwise. Let glue dry fully between steps."));
     const ol = h("ol", "gsteps");
     let n = 0;
     const step = (title, lines) => {
@@ -235,7 +235,7 @@
   // ---------------------------------------------------------------- launch day
   function launchDay(R) {
     const sec = h("section", "card panel-pad guide-sec span");
-    sec.append(h("h2", "", "3. Launch day"), h("p", "note", "Tick these off at the field. Clear ticks (top) resets everything for the next flight."));
+    sec.append(h("h2", "", "Launch day"), h("p", "note", "Tick these off at the field. Clear ticks (top) resets everything for the next flight."));
     const cols = h("div", "guide-cols");
     const col = (title, lines, id) => { const d = h("div", ""); d.append(h("h3", "", title)); const ul = h("ul", "checklist"); lines.forEach((l, i) => ul.append(item(`${id}-${i}`, l))); d.append(ul); cols.append(d); };
     const M = W().motor();
@@ -260,7 +260,7 @@
     ], "after");
     sec.append(cols);
     const safe = h("div", "why-box");
-    safe.append(h("strong", "", "Safety first"),
+    safe.append(h("h3", "", "Safety first"),
       h("p", "", "Follow the NAR Model Rocket Safety Code and your range safety officer. Only launch with an adult, from a launch controller with a safety key, at least 30 ft (9 m) away for an F or G motor (15 ft for small A–D motors). Never approach a misfire for 60 seconds. Don't launch in winds over 20 mph, near people, buildings or power lines, or with dry grass around the pad."));
     sec.append(safe);
     return sec;

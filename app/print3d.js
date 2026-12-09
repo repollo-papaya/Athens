@@ -48,7 +48,7 @@
     if (action) li.append(action);
     return li;
   }
-  const whyBox = (...ps) => { const b = h("div", "why-box"); b.append(h("strong", "", "Why print it")); for (const p of ps) if (p) b.append(h("p", "", p)); return b; };
+  const whyBox = (...ps) => { const b = h("div", "why-box"); b.append(h("h3", "", "Why print it")); for (const p of ps) if (p) b.append(h("p", "", p)); return b; };
   const commit = (fn, id) => W().commit(fn, id);
   function save(name, data, type = "model/stl") {
     const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }));
@@ -90,7 +90,7 @@
     const ring = (i) => "M" + outline.map(o => `${(o[i] * Math.cos(o[0])).toFixed(2)},${(-o[i] * Math.sin(o[0])).toFixed(2)}`).join("L") + "Z";
     svg("path", { d: ring(2) + ring(1), fill: "var(--print)", stroke: "var(--fg)", "stroke-width": fs * 0.08, "fill-rule": "evenodd" }, s);
     const t = svg("text", { x: 0, y: -R - pad * 0.7, "font-size": fs, "text-anchor": "middle", fill: "var(--fg)" }, s);
-    t.textContent = `⌀ ${L(info.diameter)} · ${L(info.height)} thick`;
+    t.textContent = `⌀ ${L(info.diameter)}, ${L(info.height)} thick`;
     const wrap = h("div", "sketch-wrap small"); wrap.append(s); return wrap;
   }
 
@@ -249,7 +249,7 @@
     const showKey = printed ? nose.print3d.key : (choices.some(c => c.key === prefs.noseKey) ? prefs.noseKey : best.ch.key);
     const T = trials.find(t => t.ch.key === showKey) || best, m = T.m;
     const out = card(printed ? "Printed nose cone with weight bay (on the rocket)" : "Nose cone with a weight bay",
-      `${T.ch.label} · ${L(m.o.length)} long + ${L(m.o.shoulderLen)} shoulder · ${prefs.material}, ${m.o.wall} mm walls · prints tip up, no supports`);
+      `${T.ch.label}, ${L(m.o.length)} long + ${L(m.o.shoulderLen)} shoulder, ${prefs.material}, ${m.o.wall} mm walls, prints tip up, no supports`);
     const bayMl = Math.PI * m.n.info.bayR ** 2 * m.n.info.bayLen / 1000 + Math.PI * m.cap.info.cavityR ** 2 * m.cap.info.cavityLen / 1000;
     const zTop = m.o.shoulderLen + m.o.length - m.n.info.bayTopFromTip;
     const prev = G.nose({ ...m.o, profile: (x) => RB.profileRadius(m.o.shape, x), preview: true }).tris;
@@ -279,7 +279,7 @@
       const isBest = t === best;
       const note = t.ch.key === "same" ? "Same outside as yours, so the same drag; the lightest print." : t.ch.cal === 2 ? "Pointed; a little heavier." : t.ch.cal === 3 ? "Longest and heaviest; no real drag gain at ARC speeds." : "Classic look; heavier than the same-shape print.";
       list.append(opt(`${t.ch.label}${isBest && !printed ? " ★ suggested" : ""}${on ? " (on the rocket)" : ""}`,
-        `${L(t.m.o.length)} long · ${g1(t.m.mass + t.m.capMass)} with cap (${signed(t.extra)}) · ${fmt(s.stability_cal, 2)} cal · liftoff ${g1(s.mass_with_motor_g)}${t.m.o.length + t.m.o.shoulderLen > BED - 10 ? " · tall: check it fits your printer" : ""}. ${note}`,
+        `${L(t.m.o.length)} long, ${g1(t.m.mass + t.m.capMass)} with cap (${signed(t.extra)}), ${fmt(s.stability_cal, 2)} cal, liftoff ${g1(s.mass_with_motor_g)}${t.m.o.length + t.m.o.shoulderLen > BED - 10 ? ", tall: check it fits your printer" : ""}. ${note}`,
         on ? null : button("Use", isBest ? "btn primary" : "btn", () => { prefs.noseKey = t.ch.key; savePrefs(); commit(() => applyNose(W().parts(), nose.id, t.m, t.ch, orig), nose.id); }),
         isBest ? "best" : ""));
     }
@@ -301,14 +301,14 @@
     dl.append(button("Download nose STL", "btn primary", () => save(fileName(`${window.builder.rocketName()} - nose cone ${tag} ${prefs.material}.stl`), G.stl(m.n.tris, "nose cone"))),
       button("Download cap STL", "btn", () => save(fileName(`${window.builder.rocketName()} - weight bay cap.stl`), G.stl(m.cap.tris, "weight bay cap"))));
     out.append(dl);
-    return [{ key: "nose", title: "Nose cone", sub: `${T.ch.key === "same" ? "same shape" : T.ch.cal + " cal ogive"} · ${g1(m.mass)}`, preview: prev, el: out,
+    return [{ key: "nose", title: "Nose cone", sub: `${T.ch.key === "same" ? "same shape" : T.ch.cal + " cal ogive"}, ${g1(m.mass)}`, preview: prev, el: out,
                files: () => [{ name: `nose cone ${tag}.stl`, data: G.stl(m.n.tris, "nose cone") }] },
             capCard(m)];
   }
   // The weight bay's cap: its own print, shown with the nose's numbers.
   function capCard(m) {
     const cap = m.cap, prev = G.bayCap({ preview: true }).tris;
-    const out = card("Weight bay cap", `Screws into the nose's weight bay · hex head ${L(cap.info.acrossFlats)} across flats · ${g1(m.capMass)} · prints head down, no supports`);
+    const out = card("Weight bay cap", `Screws into the nose's weight bay, hex head ${L(cap.info.acrossFlats)} across flats, ${g1(m.capMass)}, prints head down, no supports`);
     out.append(viewer(prev, "weight bay cap"));
     out.append(sectionSketch(cap.section, []));
     out.append(facts([["Weight", g1(m.capMass)], ["Thread", `${fmt(m.n.info.pitch, 0)} mm pitch, right-handed`], ["Also holds", `${fmt(Math.PI * cap.info.cavityR ** 2 * cap.info.cavityLen / 1000, 1)} mL of weight inside`],
@@ -338,8 +338,8 @@
     const up = c.aft_radius_mm > c.fore_radius_mm;
     const twin = view().components.filter(x => x.type === "Transition").length > 1;
     const out = card(printed ? `${c.name} (printed, on the rocket)` : `Transition: ${c.name}`,
-      `${L(2 * o.foreR)} to ${L(2 * o.aftR)}, ${L(o.length)} long with ${L(o.foreShoulderLen)} and ${L(o.aftShoulderLen)} shoulders · hollow ${prefs.material}, ${o.wall} mm walls` +
-      (o.capAft ? " · closed at the back with a screw-eye boss" : " · open"));
+      `${L(2 * o.foreR)} to ${L(2 * o.aftR)}, ${L(o.length)} long with ${L(o.foreShoulderLen)} and ${L(o.aftShoulderLen)} shoulders, hollow ${prefs.material}, ${o.wall} mm walls` +
+      (o.capAft ? ", closed at the back with a screw-eye boss" : ", open"));
     const prev = G.transition({ ...o, preview: true }).tris;
     out.append(viewer(prev, "transition"));
     out.append(sectionSketch(t.section, []));
@@ -366,7 +366,7 @@
       "Sand the shoulders until they slide into the tubes snugly; glue the one that stays (the end that doesn't separate)."]));
     const name = `transition ${L(2 * o.foreR)} to ${L(2 * o.aftR)}`.replace(/[^\w .-]/g, "");
     out.append(h("div", "actions", button("Download STL", "btn primary", () => save(fileName(`${window.builder.rocketName()} - ${name}.stl`), G.stl(t.tris, "transition")))));
-    return { key: "trans-" + c.id, title: up ? "Transition, small to big" : "Transition, big to small", sub: `${L(2 * o.foreR)} → ${L(2 * o.aftR)} · ${g1(mass)}`, preview: prev, el: out,
+    return { key: "trans-" + c.id, title: up ? "Transition, small to big" : "Transition, big to small", sub: `${L(2 * o.foreR)} → ${L(2 * o.aftR)}, ${g1(mass)}`, preview: prev, el: out,
       files: () => [{ name: `${name} (${c.id}).stl`, data: G.stl(t.tris, "transition") }] };
   }
 
@@ -378,7 +378,7 @@
     const o = { tubeR: tube.outer_radius_mm, count: f.fin_count, finThick: f.thickness_mm, span, rotation: 0 };
     const gd = G.finGuide(o), mass = grams(gd.tris);
     const fits = gd.info.diameter <= BED - 10;
-    const out = card(`Fin alignment guide: ${f.name}`, `${f.fin_count} slots, ${fmt(360 / f.fin_count, 0)}° apart, for ${L(f.thickness_mm, 2)} fins on the ${tube.name} · ${g1(mass)} · prints flat`);
+    const out = card(`Fin alignment guide: ${f.name}`, `${f.fin_count} slots, ${fmt(360 / f.fin_count, 0)}° apart, for ${L(f.thickness_mm, 2)} fins on the ${tube.name}, ${g1(mass)}, prints flat`);
     const prev = G.finGuide({ ...o, preview: true }).tris;
     out.append(viewer(prev, "fin guide"));
     out.append(guideSketch(gd.outline, gd.info));
@@ -391,7 +391,7 @@
     out.append(printNotes(["Flat on the bed, no supports, 0.2 mm layers, 3 walls, 20% infill.",
       `The slots are ${L(gd.info.slot, 2)} wide for ${L(f.thickness_mm, 2)} fins: if your balsa is thicker, sand the slot or reprint after changing the thickness on the Build or Wood tab.`]));
     out.append(h("div", "actions", button("Download STL", "btn primary", () => save(fileName(`${window.builder.rocketName()} - fin guide ${f.fin_count} fins.stl`), G.stl(gd.tris, "fin guide")))));
-    return { key: "guide-" + f.id, group: "tool", title: "Fin alignment guide", sub: `${f.fin_count} fins · ${g1(mass)}`, preview: prev, el: out,
+    return { key: "guide-" + f.id, group: "tool", title: "Fin alignment guide", sub: `${f.fin_count} fins, ${g1(mass)}`, preview: prev, el: out,
       files: () => [{ name: `fin guide ${f.fin_count} fins.stl`, data: G.stl(gd.tris, "fin guide") }] };
   }
 
@@ -413,7 +413,7 @@
     const o = { tubeR: tube.outer_radius_mm, finAngles, railAngle: rail ? rad(rail.angle_deg ?? 0) : null };
     const g = G.markRing(o), prev = G.markRing({ ...o, preview: true }).tris;
     const between = rail && finAngles.every(a => Math.abs(Math.cos(a - o.railAngle) - 1) > 1e-3);
-    const out = toolCard(`Fin-line marking ring: ${tube.name}`, `Slides over the ${L(2 * tube.outer_radius_mm)} tube · ${n} fin slots ${fmt(360 / n, 0)}° apart${rail ? " + one wide slot for the rail buttons" : ""} · prints flat`);
+    const out = toolCard(`Fin-line marking ring: ${tube.name}`, `Slides over the ${L(2 * tube.outer_radius_mm)} tube, ${n} fin slots ${fmt(360 / n, 0)}° apart${rail ? " + one wide slot for the rail buttons" : ""}, prints flat`);
     out.append(viewer(prev, "marking ring"));
     out.append(facts([["Across", L(g.info.diameter)], ["Bore", L(g.info.bore)], ["Fin slots", `${n}, 2 mm wide`], ["Rail slot", rail ? (between ? "4.4 mm wide, halfway between two fins" : "4.4 mm wide") : "none (no rail buttons on the rocket)"]]));
     out.append(whyBox(`Fins have to be glued on lines exactly ${fmt(360 / n, 0)}° apart, and the rail buttons on a line between two fins. Measuring that round a tube with a ruler is hard; this ring does it for you.`,
@@ -426,7 +426,7 @@
     ]));
     out.append(printNotes(["Flat on the bed, no supports, 0.2 mm layers, 3 walls, 20% infill.", "If it's tight on the tube, sand the bore lightly; it should slide with a little friction."]));
     out.append(h("div", "actions", button("Download STL", "btn primary", () => save(fileName(`${window.builder.rocketName()} - fin marking ring.stl`), G.stl(g.tris, "fin marking ring")))));
-    return { key: "mark-" + f.id, group: "tool", title: "Fin-line marking ring", sub: `${n} fins${rail ? " + rail" : ""} · ${L(2 * tube.outer_radius_mm)} tube`, preview: prev, el: out,
+    return { key: "mark-" + f.id, group: "tool", title: "Fin-line marking ring", sub: `${n} fins${rail ? " + rail" : ""}, ${L(2 * tube.outer_radius_mm)} tube`, preview: prev, el: out,
       files: () => [{ name: `fin marking ring ${n} fins.stl`, data: G.stl(g.tris, "fin marking ring") }] };
   }
 
@@ -438,7 +438,7 @@
     const length = Math.round(Math.min(BED - 30, Math.max(120, root + 60)));
     const o = { tubeR: tube.outer_radius_mm, length };
     const g = G.lineGuide(o), prev = G.lineGuide({ ...o, preview: true }).tris;
-    const out = toolCard(`Line-and-square guide: ${tube.name}`, `${L(length)} long, curved underneath to sit on the ${L(2 * tube.outer_radius_mm)} tube · one face exactly square to the tube · prints lying on that face`);
+    const out = toolCard(`Line-and-square guide: ${tube.name}`, `${L(length)} long, curved underneath to sit on the ${L(2 * tube.outer_radius_mm)} tube, one face exactly square to the tube, prints lying on that face`);
     out.append(viewer(prev, "line and square guide"));
     out.append(facts([["Length", L(length)], ["Fin root", L(root)], ["Square face", `${L(g.info.height)} tall`], ["Prints", "on its square face, no supports"]]));
     out.append(whyBox(`A fin that leans even a few degrees off square pushes the rocket into a slow roll or a curve, and that costs apogee. The flat face of this guide stands straight out from the tube's centre, so a fin pressed against it is square.`,
@@ -451,7 +451,7 @@
     ]));
     out.append(printNotes(["Square face on the bed (it comes out flattest there), no supports, 0.2 mm layers, 3 walls, 15% infill.", `It is ${L(length)} long: check it fits your bed diagonally if your printer is smaller than 250 mm.`]));
     out.append(h("div", "actions", button("Download STL", "btn primary", () => save(fileName(`${window.builder.rocketName()} - line and square guide.stl`), G.stl(g.tris, "line and square guide")))));
-    return { key: "line-" + f.id, group: "tool", title: "Line-and-square guide", sub: `${L(length)} · ${L(2 * tube.outer_radius_mm)} tube`, preview: prev, el: out,
+    return { key: "line-" + f.id, group: "tool", title: "Line-and-square guide", sub: `${L(length)}, ${L(2 * tube.outer_radius_mm)} tube`, preview: prev, el: out,
       files: () => [{ name: `line and square guide.stl`, data: G.stl(g.tris, "line and square guide") }] };
   }
 
@@ -461,9 +461,9 @@
     const sizes = [...new Map(tubes.map(t => [Math.round(t.outer_radius_mm * 10), t])).values()].sort((a, b) => b.outer_radius_mm - a.outer_radius_mm);
     if (!sizes.length) return null;
     const models = sizes.map(t => ({ t, g: G.cutGuide({ tubeR: t.outer_radius_mm }), p: G.cutGuide({ tubeR: t.outer_radius_mm, preview: true }).tris }));
-    const out = toolCard("Tube cutting guides", `${models.length} collar${models.length === 1 ? "" : "s"}, one for each tube size on the rocket · slide on, cut along the flat end`);
+    const out = toolCard("Tube cutting guides", `${models.length} collar${models.length === 1 ? "" : "s"}, one for each tube size on the rocket, slide on, cut along the flat end`);
     out.append(viewer(models[0].p, "tube cutting guide"));
-    out.append(facts(models.map(m => [m.t.name, `bore ${L(m.g.info.bore)} · ${L(m.g.info.diameter)} across`])));
+    out.append(facts(models.map(m => [m.t.name, `bore ${L(m.g.info.bore)}, ${L(m.g.info.diameter)} across`])));
     out.append(whyBox(`Tubes cut at a slant leave gaps at the joints and make the rocket bend. The flat end of this collar is square to the tube, so a knife run round it gives a square cut every time.`));
     out.append(howTo("How to use it", [
       "Measure and mark the length on the tube.",
@@ -483,7 +483,7 @@
     if (s.cp_mm == null || !s.length_mm) return null;
     const g = G.cgStand(), prev = g.tris;
     const D = s.reference_diameter_mm, minCg = s.cp_mm - D;      // CG must be at least 1 caliber ahead of the CP
-    const out = toolCard("CG balance stand", `A narrow ridge to balance the finished rocket on · ${size3(g.tris)} · prints on its side`);
+    const out = toolCard("CG balance stand", `A narrow ridge to balance the finished rocket on, ${size3(g.tris)}, prints on its side`);
     out.append(viewer(prev, "balance stand"));
     out.append(facts([
       ["Should balance at", `${L(s.cg_mm)} from the tip`],

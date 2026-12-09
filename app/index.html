@@ -3,172 +3,91 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Launch Conditions</title>
+<title>Launch conditions - Athens</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 1c5 5 6 10 6 15v12H10V16C10 11 11 6 16 1z' fill='%231f3fbf'/%3E%3Cpath d='M10 18l-7 8v5l7-3zM22 18l7 8v5l-7-3z' fill='%23f0641e'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap">
+<link rel="stylesheet" href="../athens.css">
 <style>
-  /* Layout: app bar, then one column with the conditions form (four readouts with units), a saved/verified confirmation, and recent entries. */
-  :root {
-    --bg: #f5f7f9; --surface: #ffffff; --fg: #16202a; --muted: #5a6875; --line: #d9e0e6;
-    --field: #f9fafb;
-    --accent: #c2410c; --accent-fg: #ffffff;
-    --ok-bg: #e7f5ec; --ok-line: #b6e0c4; --ok-fg: #1d6b3a;
-    --warn-bg: #fdf3e2; --warn-line: #f0d3a0; --warn-fg: #8a5a0b;
-    --bad-bg: #fbeaea; --bad-line: #efc0c0; --bad-fg: #9b2222;
-    --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
-    --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-    --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
-    color-scheme: light;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #0f151b; --surface: #17202a; --fg: #e6edf3; --muted: #94a3b1; --line: #2a3642;
-      --field: #121a22;
-      --accent: #fb7a3c; --accent-fg: #1a0d05;
-      --ok-bg: #12291c; --ok-line: #24573a; --ok-fg: #8fd9a8;
-      --warn-bg: #2c2110; --warn-line: #5c4216; --warn-fg: #f2c879;
-      --bad-bg: #2e1414; --bad-line: #6a2a2a; --bad-fg: #f29b9b;
-      color-scheme: dark;
-    }
-  }
-  :root[data-theme="dark"] {
-    --bg: #0f151b; --surface: #17202a; --fg: #e6edf3; --muted: #94a3b1; --line: #2a3642;
-    --field: #121a22;
-    --accent: #fb7a3c; --accent-fg: #1a0d05;
-    --ok-bg: #12291c; --ok-line: #24573a; --ok-fg: #8fd9a8;
-    --warn-bg: #2c2110; --warn-line: #5c4216; --warn-fg: #f2c879;
-    --bad-bg: #2e1414; --bad-line: #6a2a2a; --bad-fg: #f29b9b;
-    color-scheme: dark;
-  }
-  * { box-sizing: border-box; }
-  [hidden] { display: none !important; }
-  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 var(--font-body); }
-  .wx { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; display: grid; gap: 0.75rem; }
-  .wx h2 { font: 700 1.0625rem/1.3 var(--font-display); margin: 0; }
-  .wx-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 0.75rem; }
-  @media (max-width: 560px) { .wx-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .wx-row .wx-place { grid-column: 1 / -1; } }
-  .wx label { display: grid; gap: 0.3rem; min-width: 0; }
-  .wx label span { font: 500 0.75rem/1.2 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-  .wx input, .wx select { min-height: 2.75rem; border: 1px solid var(--line); border-radius: 6px; background: var(--field); color: var(--fg); font: 400 1rem var(--font-body); padding: 0.4rem 0.6rem; width: 100%; min-width: 0; }
-  .wx-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-  .wx-btn { min-height: 2.75rem; padding: 0.55rem 1rem; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-fg); font: 500 0.9375rem var(--font-body); cursor: pointer; }
-  .wx-btn.plain { background: transparent; color: var(--accent); }
-  .wx-status { font-size: 0.875rem; color: var(--muted); margin: 0; }
-  .wx-status.bad { color: var(--bad-fg); }
-  .wrap {
-    max-width: 40rem; margin: 0 auto;
-    padding-left: max(16px, env(safe-area-inset-left, 0px));
-    padding-right: max(16px, env(safe-area-inset-right, 0px));
-  }
-
-  .appbar { border-bottom: 1px solid var(--line); background: var(--surface); }
-  .appbar .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 0.75rem; }
-  .brand { font: 700 1rem/1 var(--font-display); color: var(--fg); text-decoration: none; }
-  .appnav { display: flex; align-items: center; gap: 1rem; font-size: 0.875rem; }
-  .appnav a { color: var(--muted); text-decoration: none; }
-  .appnav a[aria-current="page"] { color: var(--fg); font-weight: 500; }
-  @media (max-width: 520px) { .appnav .who { display: none; } }
-  .who { font: 400 0.75rem/1.3 var(--font-mono); color: var(--muted); text-align: right; min-width: 0; overflow-wrap: anywhere; }
-
-  main.wrap { padding-block: 2rem 4rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
+  /* Conditions: fill the four numbers in from the forecast, check them, save. Saved conditions sit
+     beside the form on a computer and below it on a phone. */
+  main.wrap { padding-block: 2.25rem 4rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
   main.wrap > * { min-width: 0; }
-  .eyebrow { font: 500 0.75rem/1 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 0.6rem; }
-  h1 { font: 700 clamp(1.75rem, 5vw, 2.25rem)/1.15 var(--font-display); margin: 0 0 0.5rem; text-wrap: balance; }
-  h2 { font: 700 1.0625rem/1.3 var(--font-display); margin: 0 0 0.75rem; }
-  p { margin: 0; max-width: 65ch; }
-  .lede { color: var(--muted); }
+  .lede { color: var(--muted); max-width: 62ch; margin-top: 0.6rem; }
+  .who { font-size: 0.8125rem; color: var(--muted); padding-left: 0.6rem; margin-right: 0.6rem; border-left: 1px solid var(--line); }
+  @media (max-width: 40rem) { .who { display: none; } }
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; align-items: start; }
+  .cols > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; min-width: 0; }
+  @media (min-width: 1120px) { .cols { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 2.5rem; } }
 
-  form { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 1.25rem; display: grid; gap: 1.25rem; }
+  .entry { background: var(--surface); border-radius: 12px; border: 1px solid var(--line); }
+  .wx, form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.9rem; padding: 1.25rem; }
+  form { border-top: 1px solid var(--line); gap: 1.1rem; }
+  .wx-row { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1.1fr) minmax(0, 0.8fr); gap: 0.75rem; }
+  @media (max-width: 35rem) { .wx-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .wx-row .wx-place { grid-column: 1 / -1; } .wx, form { padding: 1rem; } }
+  .wx label { display: grid; gap: 0.3rem; min-width: 0; }
+  .wx label span, .field label { font-size: 0.875rem; font-weight: 600; line-height: 1.3; }
+  .wx input, .wx select { min-height: 2.75rem; border: 1px solid var(--edge); border-radius: 6px; background: var(--field); color: var(--fg); padding: 0.4rem 0.6rem; width: 100%; min-width: 0; }
+  .wx-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .wx .btn { min-height: 2.75rem; }
+  .wx-status { font-size: 0.875rem; color: var(--muted); }
+  .wx-status.bad { color: var(--bad-fg); }
+
   .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-  @media (max-width: 520px) { .fields { grid-template-columns: 1fr; } }
-  .field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4rem; min-width: 0; }
-  .field label { font: 500 0.75rem/1.2 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-  .input {
-    display: flex; align-items: center; width: 100%; min-width: 0; min-height: 3.25rem;
-    background: var(--field); border: 1px solid var(--line); border-radius: 6px;
-    padding: 0 0.875rem; cursor: text;
-  }
-  .input:focus-within { border-color: var(--accent); outline: 2px solid color-mix(in srgb, var(--accent) 30%, transparent); }
-  .input input {
-    flex: 1 1 0; width: 100%; min-width: 0; border: 0; background: transparent; color: var(--fg); outline: none;
-    font: 500 1.5rem/1.2 var(--font-mono); font-variant-numeric: tabular-nums; padding: 0.6rem 0;
-    -webkit-appearance: none; appearance: textfield; -moz-appearance: textfield; border-radius: 0;
-  }
+  .field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.3rem; align-content: start; min-width: 0; }
+  .input { display: flex; align-items: center; min-width: 0; min-height: 3.25rem; background: var(--field); border: 1px solid var(--edge); border-radius: 6px; padding: 0 0.75rem; cursor: text; }
+  .input:focus-within { outline: 3px solid var(--act); outline-offset: -1px; }
+  .input input { flex: 1 1 0; width: 100%; min-width: 0; border: 0; background: transparent; color: var(--fg); outline: none; font-size: 1.5rem; font-weight: 650; padding: 0.5rem 0;
+    -webkit-appearance: none; appearance: textfield; -moz-appearance: textfield; border-radius: 0; }
   .input input::-webkit-outer-spin-button, .input input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-  .input input::placeholder { color: var(--muted); opacity: 0.45; font-weight: 400; }
-  .input .unit { flex: none; font: 400 1rem/1 var(--font-mono); color: var(--muted); padding-left: 0.5rem; }
-  .hint { font-size: 0.8125rem; color: var(--muted); }
-  .field.invalid .input { border-color: var(--bad-fg); }
-  .field.invalid .hint { color: var(--bad-fg); }
+  .input input::placeholder { font-size: 1.125rem; font-weight: 400; }
+  .input .unit { flex: none; color: var(--muted); padding-left: 0.5rem; }
+  .hint { font-size: 0.8125rem; line-height: 1.4; color: var(--muted); }
+  .field.invalid .input { border-color: var(--bad); box-shadow: inset 0 0 0 1px var(--bad); }
+  .field.invalid .hint { color: var(--bad-fg); font-weight: 600; }
 
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; }
-  button {
-    min-height: 3rem; padding: 0.75rem 1.25rem; -webkit-tap-highlight-color: transparent; border: 0; border-radius: 4px;
-    background: var(--accent); color: var(--accent-fg);
-    font: 500 1rem/1 var(--font-body); cursor: pointer;
-  }
-  button:hover:not(:disabled) { filter: brightness(1.08); }
-  button:disabled { opacity: 0.55; cursor: not-allowed; }
-  button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  #save { min-height: 3rem; padding-inline: 1.5rem; font-size: 1rem; }
+  @media (max-width: 35rem) { #save { width: 100%; } .wx-actions .btn { flex: 1 1 auto; padding-inline: 0.7rem; } main.wrap { padding-top: 1.5rem; } }
   .status { font-size: 0.875rem; color: var(--muted); }
   .status:empty { display: none; }
-  @media (max-width: 520px) {
-    main.wrap { padding-block: 1.25rem 3rem; gap: 1.5rem; }
-    form { padding: 1rem; }
-    .actions { display: grid; }
-    button { width: 100%; font-size: 1.0625rem; }
-    h1 { font-size: 1.625rem; }
-  }
   .status.err { color: var(--bad-fg); }
 
-  .saved { border: 1px solid var(--ok-line); background: var(--ok-bg); color: var(--ok-fg); border-radius: 6px; padding: 1rem 1.25rem; display: grid; gap: 0.35rem; }
-  .saved strong { font-weight: 600; }
-  .saved .meta { font: 400 0.8125rem/1.4 var(--font-mono); overflow-wrap: anywhere; }
+  .saved { background: var(--ok-bg); color: var(--ok-fg); border-radius: 8px; padding: 1rem 1.25rem; display: grid; gap: 0.35rem; }
+  .saved .meta { font-size: 0.875rem; }
+  .saved .btn { justify-self: start; margin-top: 0.4rem; }
 
-  .table-wrap { position: relative; overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
-  table { border-collapse: collapse; width: 100%; font-size: 0.875rem; }
-  th, td { text-align: right; padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--line); white-space: nowrap; font-variant-numeric: tabular-nums; }
-  th { font: 500 0.6875rem/1.2 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-  th:first-child, td:first-child { text-align: left; }
-  td { font-family: var(--font-mono); }
-  tr:last-child td { border-bottom: 0; }
+  /* saved conditions: a table on a computer, one block per entry on a phone so Simulate stays in reach */
+  .history h2 { margin-bottom: 0.5rem; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.9375rem; }
+  th, td { text-align: right; padding: 0.55rem 0.5rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { font-size: 0.8125rem; font-weight: 400; color: var(--muted); }
+  th:first-child, td:first-child { text-align: left; padding-left: 0; }
+  th:last-child, td:last-child { padding-right: 0; }
   tr.new td { background: var(--ok-bg); }
-  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  button.secondary {
-    background: transparent; color: var(--accent); border: 1px solid var(--accent);
-    min-height: 2.25rem; padding: 0.4rem 0.8rem; font-size: 0.875rem; width: auto;
+  .empty { color: var(--muted); white-space: normal; text-align: left; }
+  @media (max-width: 35rem) {
+    thead { display: none; }
+    table, tbody { display: block; }
+    tbody tr { display: grid; grid-template-columns: repeat(4, auto) minmax(0, 1fr); gap: 0 0.9rem; align-items: center; padding: 0.7rem 0; border-bottom: 1px solid var(--line); }
+    td { border: 0; padding: 0; text-align: left; }
+    td:first-child, td.empty { grid-column: 1 / -1; font-weight: 600; } td.empty { font-weight: 400; }
+    td.act { grid-column: 1 / -1; margin-top: 0.5rem; }
+    tr.new { background: var(--ok-bg); }
   }
-  .saved button.secondary { justify-self: start; margin-top: 0.4rem; color: var(--ok-fg); border-color: var(--ok-fg); }
-  td.act { text-align: right; padding-block: 0.3rem; }
 
-  .sim { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 1rem 1.25rem; display: grid; gap: 0.6rem; }
+  .sim { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
   .sim-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-  .sim-head h2 { margin: 0; }
   .sim-for, .sim-note { font-size: 0.875rem; color: var(--muted); }
   .sim-note:empty { display: none; }
-  .pill {
-    font: 500 0.7rem/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase;
-    padding: 0.35rem 0.55rem; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap;
-  }
-  .pill.running { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-fg); }
-  .pill.done { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok-fg); }
-  .pill.failed { background: var(--bad-bg); border-color: var(--bad-line); color: var(--bad-fg); }
-  .results { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.5rem; }
-  .results div { border: 1px solid var(--line); border-radius: 4px; padding: 0.55rem 0.7rem; min-width: 0; }
-  .results dt { font: 500 0.6875rem/1.2 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-  .results dd { margin: 0.25rem 0 0; font: 500 1.125rem/1.2 var(--font-mono); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-  .results dd small { display: block; font: 400 0.75rem/1.3 var(--font-body); color: var(--muted); margin-top: 0.15rem; }
-  .results div.good { border-color: var(--ok-line); background: var(--ok-bg); }
-  .results div.off { border-color: var(--warn-line); background: var(--warn-bg); }
   .sim-warnings { margin: 0; padding-left: 1.1rem; font-size: 0.875rem; color: var(--warn-fg); }
-  .empty { padding: 1rem; color: var(--muted); font: 400 0.875rem/1.5 var(--font-body); white-space: normal; text-align: left; }
 </style>
 </head>
 <body>
 <header class="appbar">
   <div class="wrap">
-    <a class="brand" href="../">Athens Rocket Designer</a>
+    <a class="brand" href="../">Athens <span>Rocket Designer</span></a>
     <nav aria-label="App" class="appnav">
       <a href="../">Home</a>
       <a href="./" aria-current="page">Conditions</a>
@@ -180,11 +99,13 @@
 
 <main class="wrap">
   <section>
-    <p class="eyebrow">Step 1 &middot; Launch conditions</p>
     <h1>What are the conditions at the field?</h1>
     <p class="lede">The weather changes how high the rocket flies: warm, thin air lets it climb higher, and wind makes it drift and tilt. Fill the numbers in from the forecast, or type them yourself.</p>
   </section>
 
+  <div class="cols">
+  <div>
+  <div class="entry">
   <section class="wx" aria-labelledby="wx-h">
     <h2 id="wx-h">Fill in from the weather forecast</h2>
     <div class="wx-row">
@@ -195,42 +116,47 @@
         <option value="13">1 pm</option><option value="14">2 pm</option><option value="15">3 pm</option><option value="16">4 pm</option><option value="17">5 pm</option><option value="18">6 pm</option></select></label>
     </div>
     <div class="wx-actions">
-      <button type="button" class="wx-btn" id="wx-go">Fill in the numbers</button>
-      <button type="button" class="wx-btn plain" id="wx-here">Use this device&rsquo;s location</button>
+      <button type="button" class="btn primary" id="wx-go">Fill in the numbers</button>
+      <button type="button" class="btn" id="wx-here">Use this device&rsquo;s location</button>
     </div>
     <p class="wx-status" id="wx-status" role="status" aria-live="polite">Forecasts up to 16 days ahead, from Open-Meteo. Elevation comes from the map.</p>
   </section>
 
-  <form id="form" novalidate>
+  <form id="form" novalidate aria-labelledby="num-h">
+    <h2 id="num-h">Check the numbers</h2>
     <div class="fields">
       <div class="field" data-min="-1500" data-max="15000">
         <label for="elevation_ft">Field elevation</label>
-        <div class="input"><input id="elevation_ft" name="elevation_ft" type="number" step="any" placeholder="e.g. 1200" enterkeyhint="next" autocomplete="off" required><span class="unit">ft</span></div>
-        <span class="hint">Above sea level, &minus;1,500 to 15,000 ft</span>
+        <div class="input"><input id="elevation_ft" aria-describedby="elevation_ft-hint" name="elevation_ft" type="number" step="any" placeholder="e.g. 1200" enterkeyhint="next" autocomplete="off" required><span class="unit">ft</span></div>
+        <span class="hint" id="elevation_ft-hint">Above sea level, &minus;1,500 to 15,000 ft</span>
       </div>
       <div class="field" data-min="0" data-max="60">
         <label for="wind_mph">Wind speed</label>
-        <div class="input"><input id="wind_mph" name="wind_mph" type="number" inputmode="decimal" step="any" placeholder="e.g. 8" enterkeyhint="next" autocomplete="off" required><span class="unit">mph</span></div>
-        <span class="hint">Sustained wind, 0 to 60 mph</span>
+        <div class="input"><input id="wind_mph" aria-describedby="wind_mph-hint" name="wind_mph" type="number" inputmode="decimal" step="any" placeholder="e.g. 8" enterkeyhint="next" autocomplete="off" required><span class="unit">mph</span></div>
+        <span class="hint" id="wind_mph-hint">Sustained wind, 0 to 60 mph</span>
       </div>
       <div class="field" data-min="0" data-max="100">
         <label for="humidity_pct">Humidity</label>
-        <div class="input"><input id="humidity_pct" name="humidity_pct" type="number" inputmode="decimal" step="any" placeholder="e.g. 45" enterkeyhint="next" autocomplete="off" required><span class="unit">%</span></div>
-        <span class="hint">Relative humidity, 0 to 100%</span>
+        <div class="input"><input id="humidity_pct" aria-describedby="humidity_pct-hint" name="humidity_pct" type="number" inputmode="decimal" step="any" placeholder="e.g. 45" enterkeyhint="next" autocomplete="off" required><span class="unit">%</span></div>
+        <span class="hint" id="humidity_pct-hint">Relative humidity, 0 to 100%</span>
       </div>
       <div class="field" data-min="-40" data-max="130">
         <label for="temperature_f">Air temperature</label>
-        <div class="input"><input id="temperature_f" name="temperature_f" type="number" step="any" placeholder="e.g. 62" enterkeyhint="done" autocomplete="off" required><span class="unit">&deg;F</span></div>
-        <span class="hint">&minus;40 to 130 &deg;F</span>
+        <div class="input"><input id="temperature_f" aria-describedby="temperature_f-hint" name="temperature_f" type="number" step="any" placeholder="e.g. 62" enterkeyhint="done" autocomplete="off" required><span class="unit">&deg;F</span></div>
+        <span class="hint" id="temperature_f-hint">&minus;40 to 130 &deg;F</span>
       </div>
     </div>
     <div class="actions">
-      <button id="save" type="submit" disabled>Save conditions</button>
+      <button class="btn primary" id="save" type="submit" disabled>Save conditions</button>
       <span class="status" id="status" role="status" aria-live="polite"></span>
     </div>
   </form>
+  </div>
 
-  <div class="saved" id="saved" hidden></div>
+  <div class="saved" id="saved" role="status" hidden></div>
+  </div>
+
+  <div>
 
   <section class="sim" id="sim" hidden aria-live="polite">
     <div class="sim-head">
@@ -243,15 +169,17 @@
     <ul class="sim-warnings" id="sim-warnings" hidden></ul>
   </section>
 
-  <section>
+  <section class="history">
     <h2>Your saved conditions</h2>
-    <div class="table-wrap">
+    <div>
       <table>
         <thead><tr><th>Saved</th><th>Elevation</th><th>Wind</th><th>Humidity</th><th>Temp</th><th><span class="sr-only">Simulate</span></th></tr></thead>
         <tbody id="rows"><tr><td colspan="6" class="empty">Loading&hellip;</td></tr></tbody>
       </table>
     </div>
   </section>
+  </div>
+  </div>
 </main>
 
 <script src="weather.js"></script>
@@ -313,6 +241,7 @@
       const n = raw === "" ? NaN : Number(raw);
       const valid = Number.isFinite(n) && n >= min && n <= max;
       field.classList.toggle("invalid", !valid);
+      input.setAttribute("aria-invalid", String(!valid));
       if (!valid) ok = false; else values[name] = n;
     }
     return ok ? values : null;
@@ -320,7 +249,7 @@
 
   FIELDS.forEach((name, i) => {
     const input = document.getElementById(name);
-    input.addEventListener("input", () => input.closest(".field").classList.remove("invalid"));
+    input.addEventListener("input", () => { input.closest(".field").classList.remove("invalid"); input.removeAttribute("aria-invalid"); });
     input.closest(".input").addEventListener("click", () => input.focus());
     // Enter/"next" on the phone keyboard moves to the next field; the last one saves.
     input.addEventListener("keydown", (e) => {
@@ -374,7 +303,7 @@
   function simulateButton(weather, conditionsId, label) {
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "secondary";
+    b.className = "btn fly";
     b.textContent = label;
     b.addEventListener("click", () => simulate(weather, conditionsId));
     return b;
@@ -438,7 +367,7 @@
     simStatusEl.textContent = "Sending";
     simForEl.textContent = `Team rocket (29 mm mount, Cesaroni F59WT-5, no ballast) at ${fmt(weather.elevation_ft, " ft")}, ${fmt(weather.wind_mph, " mph")} wind, ${fmt(weather.humidity_pct, "%")} humidity, ${fmt(weather.temperature_f, " °F")}.`;
     simNoteEl.textContent = "";
-    simEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    simEl.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
     try {
       const ref = await addDoc(collection(db, "sim_jobs"), {
         schema_version: 1,
@@ -467,7 +396,7 @@
     e.preventDefault();
     savedEl.hidden = true;
     const weather = readForm();
-    if (!weather) { setStatus("Fix the highlighted values.", true); return; }
+    if (!weather) { setStatus("Fill in the numbers marked in red.", true); return; }
     saveBtn.disabled = true;
     setStatus("Saving…");
     try {
@@ -486,12 +415,12 @@
 
       savedEl.innerHTML = "";
       const head = document.createElement("strong");
-      head.textContent = "Saved and verified in the database.";
+      head.textContent = "Conditions saved.";
       const vals = document.createElement("div");
-      vals.textContent = `${fmt(stored.elevation_ft, " ft")} elevation · ${fmt(stored.wind_mph, " mph")} wind · ${fmt(stored.humidity_pct, "%")} humidity · ${fmt(stored.temperature_f, " °F")}`;
+      vals.textContent = `${fmt(stored.elevation_ft, " ft")} elevation, ${fmt(stored.wind_mph, " mph")} wind, ${fmt(stored.humidity_pct, "%")} humidity, ${fmt(stored.temperature_f, " °F")}`;
       const meta = document.createElement("div");
       meta.className = "meta";
-      meta.textContent = `launch_conditions/${ref.id} · server time ${when(snap.data().created_at)}`;
+      meta.textContent = `Saved ${when(snap.data().created_at)}. Choose them under Launch conditions on the Fly tab, or simulate the team rocket now.`;
       savedEl.append(head, vals, meta, simulateButton(stored, ref.id, "Simulate this flight"));
       savedEl.hidden = false;
       setStatus("");

@@ -32,12 +32,12 @@ async function loadConditions() {
   for (const c of conditions) {
     const w = c.weather, o = document.createElement("option");
     const when = c.created_at?.toDate ? c.created_at.toDate().toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
-    o.value = c.id; o.textContent = `${when} · ${fmt(w.elevation_ft, 0)} ft, ${fmt(w.wind_mph)} mph, ${fmt(w.humidity_pct, 0)}%, ${fmt(w.temperature_f, 0)} °F`;
+    o.value = c.id; o.textContent = `${when}, ${fmt(w.elevation_ft, 0)} ft, ${fmt(w.wind_mph)} mph, ${fmt(w.humidity_pct, 0)}%, ${fmt(w.temperature_f, 0)} °F`;
     sel.append(o);
   }
   const std = document.createElement("option");
   std.value = "standard";
-  std.textContent = `El Paso standard day · ${fmt(STANDARD.elevation_ft, 0)} ft, ${STANDARD.wind_mph} mph, ${STANDARD.humidity_pct}%, ${STANDARD.temperature_f} °F`;
+  std.textContent = `El Paso standard day, ${fmt(STANDARD.elevation_ft, 0)} ft, ${STANDARD.wind_mph} mph, ${STANDARD.humidity_pct}%, ${STANDARD.temperature_f} °F`;
   sel.append(std);
 }
 
@@ -67,7 +67,7 @@ async function simulate() {
         const r = job.result || {};
         if (!r.design_json) { setStatus("failed", "Old worker", "The worker answered without a design. Restart it so it runs the latest code."); return; }
         B().applySimulation(sig, JSON.parse(r.design_json));
-        setStatus("done", "Done", `${fmt(r.apogee_ft, 0)} ft · ${fmt(r.duration_s)} s · score ${fmt(r.score?.total)}`);
+        setStatus("done", "Done", `${fmt(r.apogee_ft, 0)} ft, ${fmt(r.duration_s)} s, score ${fmt(r.score?.total)}`);
       }
     }, (err) => { setStatus("failed", "Error", err.message); B().setCloudReady(true); });
   } catch (err) {
@@ -112,7 +112,7 @@ function renderLibrary() {
     li.append(nm, el("span", "note", when(d.updated_at)));
     const bits = [`${s.parts ?? "?"} parts`, `${fmt(s.mass_g ?? 0, 0)} g`, `${fmt(s.stability_cal ?? 0, 2)} cal`, B().len(s.length_mm || 0)];
     if (s.apogee_ft) bits.push(`${B().alt(s.apogee_ft)}, ${fmt(s.duration_s)} s`);
-    li.append(el("div", "meta", bits.join(" · ")));
+    li.append(el("div", "meta", bits.join(", ")));
     const acts = el("div", "actions");
     const open = el("button", "btn primary", "Open"); open.type = "button";
     open.addEventListener("click", async () => {
@@ -145,7 +145,7 @@ async function renameDesign(d) {
     alert(err.code === "permission-denied" ? "The database refused. Publish the latest firestore.rules (they let everyone rename designs)." : "Could not rename it: " + err.message);
   }
 }
-function openLibrary() { $("library").hidden = false; $("library-btn").setAttribute("aria-expanded", "true"); libNote("Loading…"); refreshLibrary(); $("library").scrollIntoView({ behavior: "smooth", block: "start" }); }
+function openLibrary() { $("library").hidden = false; $("library-btn").setAttribute("aria-expanded", "true"); libNote("Loading…"); refreshLibrary(); $("library").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); }
 function closeLibrary() { $("library").hidden = true; $("library-btn").setAttribute("aria-expanded", "false"); }
 $("library-btn").addEventListener("click", () => $("library").hidden ? openLibrary() : closeLibrary());
 $("library-close").addEventListener("click", closeLibrary);
@@ -190,12 +190,12 @@ function renderAuto(r) {
   $("auto-orders").replaceChildren(...orders.map(o => el("li", o.best ? "on" : "",
     el("strong", "", `${o.best ? "✓ " : ""}${o.label}`), el("br"),
     o.failed ? `Didn't work with this motor: ${o.failed}.` :
-      `Best: score ${fmt(o.score)} (expected ${fmt(o.expected_score)}) · ${B().alt(o.apogee_ft)} · ${fmt(o.mass_g, 0)} g · ${fmt(o.stability_cal, 2)} cal · ` +
+      `Best: score ${fmt(o.score)} (expected ${fmt(o.expected_score)}), ${B().alt(o.apogee_ft)}, ${fmt(o.mass_g, 0)} g, ${fmt(o.stability_cal, 2)} cal, ` +
       (o.wind_spread_ft != null ? `${fmt(o.wind_spread_ft, 0)} ft wind spread` : "wind not checked"))));
   const choice = r.motor_choice || [];
   $("auto-choice-box").hidden = !choice.length;
   $("auto-choice").replaceChildren(...choice.map(c => el("li", c.chosen ? "on" : "",
-    `${c.chosen ? "✓ " : ""}${c.motor}: expected score ${fmt(c.expected_score)} · ${B().alt(c.apogee_ft)} · ${fmt(c.mass_g, 0)} g · ` +
+    `${c.chosen ? "✓ " : ""}${c.motor}: expected score ${fmt(c.expected_score)}, ${B().alt(c.apogee_ft)}, ${fmt(c.mass_g, 0)} g, ` +
     (c.wind_spread_ft != null ? `${fmt(c.wind_spread_ft, 0)} ft wind spread` : "wind not checked"))));
   $("auto-list").replaceChildren(...r.designs.map(d => {
     const m = d.metrics;
@@ -203,15 +203,15 @@ function renderAuto(r) {
     const top = el("div", "top2", el("span", "nm", m.fin_shape ? `${d.rank}. ${m.fin_shape} fins, ${m.tube_layout.toLowerCase()}` : `${d.rank}. ${d.motor}`));
     if (d.rank === 1) top.append(el("span", "badge-rec", "Best"));
     card.append(top);
-    card.append(el("div", "nums", `${B().alt(m.apogee_ft)} · ${fmt(m.duration_s)} s · score ${fmt(m.score)} · ${fmt(m.mass_g, 0)} g · ${fmt(m.stability_cal, 2)} cal`));
+    card.append(el("div", "nums", `${B().alt(m.apogee_ft)}, ${fmt(m.duration_s)} s, score ${fmt(m.score)}, ${fmt(m.mass_g, 0)} g, ${fmt(m.stability_cal, 2)} cal`));
     if (m.fin_shape) card.append(el("div", "idea", `${m.fin_count || 3} ${m.fin_shape.toLowerCase()} fins, ${B().len(m.fin_span_mm)} tall` +
-      (m.fin_tab ? `, ${B().len(m.fin_tab.length_mm)} × ${B().len(m.fin_tab.height_mm)} tabs` : "") + " · " +
+      (m.fin_tab ? `, ${B().len(m.fin_tab.length_mm)} × ${B().len(m.fin_tab.height_mm)} tabs` : "") + ", " +
       (m.tube_order === "coke" ? `BT-80 payload ${B().len(m.bt80_mm)}, BT-70 waist ${B().len(m.waist_mm)}, BT-80 booster ${B().len(m.booster_mm)}`
         : `BT-80 ${B().len(m.bt80_mm)} over BT-70 ${B().len(m.booster_mm ?? m.bt70_mm)}`)));
     if (m.rails) card.append(el("div", "idea", `Rail: ${m.rails}`));
-    card.append(el("div", "idea", `${fmt(m.ballast_g, 0)} g nose ballast · ${fmt(m.chute_in)} in parachute · ` + (m.fin_shape ? "" : `fins ${B().len(m.fin_span_mm)} tall · `) +
+    card.append(el("div", "idea", `${fmt(m.ballast_g, 0)} g nose ballast, ${fmt(m.chute_in)} in parachute, ` + (m.fin_shape ? "" : `fins ${B().len(m.fin_span_mm)} tall, `) +
       (m.wind_spread_ft != null ? `apogee moves ${fmt(m.wind_spread_ft, 0)} ft between calm and 10 mph wind` : "wind not checked") +
-      ` · ${d.motor}, ${d.reloadable ? "reloadable (adult purchase)" : "single use"}`));
+      `, ${d.motor}, ${d.reloadable ? "reloadable (adult purchase)" : "single use"}`));
     const open = el("button", "btn primary", "Open in builder"); open.type = "button";
     open.addEventListener("click", () => {
       if (B().dirty() && !confirm("Open this design? The rocket on screen has unsaved changes (Undo can bring it back).")) return;
@@ -226,7 +226,7 @@ function renderAuto(r) {
     card.append(el("div", "actions", open, keep));
     return card;
   }));
-  $("auto-screened").textContent = (r.screened || []).map(x => `${x.motor} ${x.ok ? "✓" : "✗"} ${x.apogee_ft} ft`).join(" · ");
+  $("auto-screened").textContent = (r.screened || []).map(x => `${x.motor} ${x.ok ? "✓" : "✗"} ${x.apogee_ft} ft`).join(", ");
   $("auto-assume").textContent = "Assumed: " + (r.assumptions || []).join("; ") + ".";
 }
 async function startAuto() {
@@ -271,7 +271,7 @@ function fillAutoMotors() {
   const text = (m) => `${m.designation} ${m.manufacturer} ${m.diameter_mm} mm ${m.diameter_mm}mm ${fmt(m.total_impulse_ns)} ns ${m.reloadable ? "reload reloadable" : "single"}`.toLowerCase();
   const hits = all.filter(m => words.every(w => text(m).includes(w)));
   const best = el("option", "", words.length ? "Best motor for all designs (of all motors)" : "Best motor for all designs"); best.value = "";
-  sel.replaceChildren(best, ...hits.map(m => { const o = el("option", "", `${m.designation} · ${m.manufacturer} · ${fmt(m.total_impulse_ns)} N·s · ${m.diameter_mm} mm${m.reloadable ? " · reload" : ""}`); o.value = m.key; return o; }));
+  sel.replaceChildren(best, ...hits.map(m => { const o = el("option", "", `${m.designation}, ${m.manufacturer}, ${fmt(m.total_impulse_ns)} N·s, ${m.diameter_mm} mm${m.reloadable ? ", reload" : ""}`); o.value = m.key; return o; }));
   // pick a motor for the user only when the filter leaves exactly one; a pick hidden by the filter goes back to Best
   sel.value = hits.length === 1 && words.length ? hits[0].key : hits.some(m => m.key === was) ? was : "";
   $("auto-motor-hint").textContent = (words.length ? `${hits.length} of ${all.length} motors match. ` : `${all.length} approved 24 and 29 mm motors. `) +
