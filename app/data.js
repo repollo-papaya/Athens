@@ -25,6 +25,8 @@
   const pad = (n) => String(n).padStart(2, "0");
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
   const chrono = () => flights.slice().sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.added || 0) - (b.added || 0));
+  // "a 20 in" but "an 18 in", "an 8.5 in", "an 11 in"
+  const an = (n) => (/^(8|1[18](\D|$))/.test(String(n)) ? "an " : "a ") + n;
   const signed = (v, u) => `${v >= 0 ? "+" : "−"}${Math.abs(v)}${u}`;
 
   function h(tag, cls, ...kids) {
@@ -134,9 +136,9 @@
       chute = { big, setTo, ok };
       const lines = [`The last flight came down in ${r1(td1)} s after apogee (${r1(t1)} s in all). With ${dm ? "the new weight and " : ""}the same ${r1(curIn)} in parachute, the next one should take about ${r1(tSame)} s.`];
       if (!ok) {
-        lines.push(`For ${T} s you need about a ${r1(dIn)} in parachute${D.chutes.length > 1 ? ` in place of the ${r1(curIn)} in one` : ""}.`);
+        lines.push(`For ${T} s you need about ${an(r1(dIn))} in parachute${D.chutes.length > 1 ? ` in place of the ${r1(curIn)} in one` : ""}.`);
         if (nearStd !== Math.round(curIn)) lines.push(`Closest standard size: ${nearStd} in (about ${r1(timeWith(nearStd))} s${stdOk ? ", inside 37–40 s" : ""}).`);
-        if (up && spill >= 0.8 && !stdOk) lines.push(`Exact: a ${up} in parachute with a ${r1(spill)} in spill hole cut in the middle.`);
+        if (up && spill >= 0.8 && !stdOk) lines.push(`Exact: ${an(up)} in parachute with ${an(r1(spill))} in spill hole cut in the middle.`);
         lines.push(tSame > T ? "Quick fix at the field: cut a spill hole in the middle, or tie the shroud lines shorter to reef (narrow) the canopy." :
           "Quick fix at the field: swap in a bigger parachute (one can't be made slower by cutting).");
       }
@@ -225,7 +227,7 @@
     const f = D.f;
     if (!f || !f.predicted || !D.chutes.length) {
       out.replaceChildren(h("p", "note", !D.chutes.length ? "Add a parachute to the design to make a field card." : "Simulate the design first (the Simulate button at the bottom); the field card is worked out from the OpenRocket flight."),
-        D.chutes.length ? h("div", "actions", btn("Simulate", "btn", () => W().simulate())) : null);
+        ...(D.chutes.length ? [h("div", "actions", btn("Simulate", "btn", () => W().simulate()))] : []));
       return;
     }
     const P = f.predicted, H = target(), T = ttarget();
@@ -270,7 +272,7 @@
         cell.tabIndex = 0; cell.setAttribute("aria-label", cell.title.replace("Click", "Press Enter"));
         cell.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); cell.click(); } });
         cell.addEventListener("click", () => {
-          if (!confirm(`Put ${r0(b)} g of nose weight and a ${c} in parachute on the design? (Undo on the Build tab brings back the old ones.)`)) return;
+          if (!confirm(`Put ${r0(b)} g of nose weight and ${an(c)} in parachute on the design? (Undo on the Build tab brings back the old ones.)`)) return;
           W().setBallast(b); W().setChute(big.id, c * IN);
         });
         tr.append(cell);
@@ -286,7 +288,7 @@
     mi("Built weight", `${r0(m0)} g with ${r0(b0)} g nose weight (${r0(m0 - b0)} g without)`);
     mi("Made", today());
     const [bb, bc] = bestCell.split("|").map(Number);
-    const notes = [h("p", "note", `Best combination: ${r0(bb)} g of nose weight with a ${bc} in parachute, about ${r0(apogee(bb))} ft and ${r1(time(bb, bc))} s. ${rows.some(b => Math.abs(b - b0) < 1) ? " The outlined row and column are what the design has now." : ` The outlined column is the parachute on the design now (the design has ${r0(b0)} g of nose weight).`}`)];
+    const notes = [h("p", "note", `Best combination: ${r0(bb)} g of nose weight with ${an(bc)} in parachute, about ${r0(apogee(bb))} ft and ${r1(time(bb, bc))} s. ${rows.some(b => Math.abs(b - b0) < 1) ? "The outlined row and column are what the design has now." : `The outlined column is the parachute on the design now (the design has ${r0(b0)} g of nose weight).`}`)];
     notes.push(h("p", "note", kh !== 1 || kt !== 1 ? `Corrected with your ${Math.max(lr.n, lr.nt)} logged flights (height × ${kh.toFixed(2)}, time × ${kt.toFixed(2)}).` : "Straight from OpenRocket: log a couple of flights and the card corrects itself to how your rocket really flies."));
     notes.push(h("p", "note", "Weigh the rocket at the field first (motor in, no nose weight) and compare with the built weight minus its nose weight: if it's 10 g heavier, use 10 g less nose weight, and the other way round. Wind and temperature change the height a little; re-simulate on the day if they're very different."));
     const legend = h("p", "fc-legend", h("span", "best", "Orange"), "best score", h("span", "good", "Green"), "flight time inside 37–40 s, or apogee within 25 ft of the target. ", h("i", "screen-only", "Click a time to put that combination on the design."));

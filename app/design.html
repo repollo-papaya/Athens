@@ -48,7 +48,7 @@
   .save-state.ok { color: var(--ok-fg); }
   .sel { min-height: 2.5rem; border: 1px solid var(--edge); border-radius: 6px; background: var(--surface); color: var(--fg); font-size: 0.875rem; padding: 0.35rem 0.5rem; max-width: 100%; }
   #template { width: 5.5rem; }
-  @media (max-width: 40rem) { .top .name { flex-basis: 100%; } .save-state { order: 1; flex-basis: 100%; white-space: normal; } .top .btn { padding-inline: 0.8rem; } .top .sel { flex: 1 1 4.25rem; width: 4.25rem; min-height: 2.75rem; } }
+  @media (max-width: 40rem) { .top .name { flex-basis: 100%; } .save-state { order: 1; flex-basis: 100%; white-space: normal; } .top .btn { padding-inline: 0.8rem; } .top .sel { flex: 1 1 4.25rem; width: 4.25rem; min-width: 0; min-height: 2.75rem; } }
 
   /* tabs: all on one line, also on a phone */
   .tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
@@ -192,7 +192,7 @@
     .cats::-webkit-scrollbar { display: none; }
     .cat { flex: none; }
   }
-  @media (max-width: 40rem) { .group .row { grid-template-columns: none; grid-template-rows: repeat(2, auto); grid-auto-flow: column; grid-auto-columns: 5.6rem; overflow-x: auto; margin-inline: -1rem; padding: 3px 1rem 0.4rem; scrollbar-width: thin; } }
+  @media (max-width: 40rem) { .group .row { grid-template-columns: none; grid-template-rows: repeat(2, auto); grid-auto-flow: column; grid-auto-columns: 6.1rem; overflow-x: auto; margin-inline: -1rem; padding: 3px 1rem 0.4rem; scrollbar-width: thin; } }
 
   /* part editor */
   .editor { padding: 1rem 1.25rem 1.25rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.9rem; }
@@ -256,6 +256,14 @@
     #pane-fly .fly-long { display: none; } #pane-fly .fly-short { display: inline; }
     #pane-fly .fly-go .note { flex-basis: 100%; }
   }
+  /* Once there is a prediction, a phone shows apogee and duration above the status bar: the motor facts, the weight hint
+     and the repeat of the numbers under Simulate fold away, and the conditions line moves under the numbers. */
+  @media (max-width: 40rem) {
+    #pane-fly:has(#results-card:not([hidden])) :is(#motor-info, .fly-set .hint) { display: none; }
+    #pane-fly .fly-go:has(.pill.done) ~ #run-note { display: none; }
+    #pane-fly .fly-head { display: contents; }
+    #pane-fly #results-head { order: 1; }
+  }
 
   /* Auto design */
   /* Settings: target and search time beside the three payload weights, the motor filter beside the motor list,
@@ -275,6 +283,16 @@
     #pane-auto .payload { grid-column: auto; }
   }
   @media (max-width: 40rem) { #pane-auto > .card:first-child { padding-block: 0.9rem 1rem; } }
+  /* A phone folds the payload weights and the motor under one line that says what they are, so Start designing
+     sits above the status bar. Wider screens always show them. */
+  .auto-more { display: none; }
+  @media (max-width: 40rem) {
+    .auto-more { display: grid; gap: 0.1rem; justify-items: start; width: 100%; padding: 0.35rem 0; border: 0; background: none; color: var(--muted); font-size: 0.875rem; line-height: 1.4; text-align: left; cursor: pointer; }
+    .auto-more .lbl { color: var(--act); font-weight: 600; }
+    .auto-more .lbl::before { content: "▶"; display: inline-block; width: 1.35em; font-size: 0.75em; vertical-align: 0.1em; }
+    .auto-more[aria-expanded="true"] .lbl::before { content: "▼"; }
+    #pane-auto:not(.more-open) :is(.payload, .motor-pick) { display: none; }
+  }
   .cands { display: grid; }
   .cand { border-top: 1px solid var(--line); padding: 0.9rem 0; display: grid; gap: 0.3rem; }
   .cand.rec { background: var(--ok-bg); border: 0; border-radius: 8px; padding: 1rem; margin-bottom: 0.25rem; }
@@ -653,6 +671,7 @@
         <div class="actions">
           <button type="button" class="btn fly" id="run" disabled>Simulate in OpenRocket</button>
           <span class="pill" id="run-status" hidden></span>
+          <span class="note" id="run-why"></span>
         </div>
         <p class="note" id="motor-info"></p>
       </div>
@@ -675,20 +694,21 @@
   <section class="pane" id="pane-auto" role="tabpanel" aria-labelledby="tab-auto" hidden>
     <div class="card panel-pad">
       <h2>Design rockets automatically</h2>
-      <p class="note">Athens builds rockets from the team's parts, flies them in OpenRocket and tunes each one until it hits the target. It uses the launch conditions chosen on the Fly tab.</p>
+      <p class="note">Athens builds rockets from the team's parts and tunes each one in OpenRocket to hit the target, in the launch conditions chosen on the Fly tab.</p>
       <details class="more"><summary>What it tries</summary><p class="note">Parts: ARC foam nose, BT-80 with two eggs and the altimeter bay, transition, BT-70 with the motor mount and balsa fins. It tries every approved motor (or only the one you pick) and keeps one motor for all designs; fin shapes (swept, clipped delta, rectangular, elliptical, four fins) and tube lengths; then sizes the fins and tunes nose ballast, parachute and delay. Every number comes from OpenRocket with your flight calibration.</p></details>
       <div class="form auto-form">
         <label class="fld">Target apogee<span class="box"><input id="auto-target" type="number" inputmode="decimal" value="800" step="1"><span>ft</span></span>
           <span class="hint">Qualification 800 ft; Finals is 775–825 ft.</span></label>
         <label class="fld">How long to search<span class="box"><select id="auto-budget">
           <option value="120">Quick, about 2 min</option><option value="240" selected>Normal, about 4 min</option><option value="480">Thorough, about 8 min</option></select></span></label>
-        <div class="payload" role="group" aria-label="Payload weights" aria-describedby="auto-payload-hint">
+        <button type="button" class="auto-more" id="auto-more" aria-expanded="false" aria-controls="auto-payload auto-motor-pick"><span class="lbl">Payload and motor</span><span class="sum" id="auto-more-sum"></span></button>
+        <div class="payload" id="auto-payload" role="group" aria-label="Payload weights" aria-describedby="auto-payload-hint">
           <label class="fld">Each egg<span class="box"><input id="auto-egg" type="number" inputmode="decimal" value="59" step="any"><span>g</span></span></label>
           <label class="fld">Each egg protector<span class="box"><input id="auto-protector" type="number" inputmode="decimal" value="15" step="any"><span>g</span></span></label>
           <label class="fld">Altimeter<span class="box"><input id="auto-alt" type="number" inputmode="decimal" value="7" step="any"><span>g</span></span></label>
           <span class="hint" id="auto-payload-hint">Weigh yours: these set the payload.</span>
         </div>
-        <div class="fld wide motor-pick">
+        <div class="fld wide motor-pick" id="auto-motor-pick">
           <label for="auto-motor-filter">Motor</label>
           <span class="box"><input id="auto-motor-filter" type="search" placeholder="Filter: F63, Aerotech, 24 mm, reload…" autocomplete="off" spellcheck="false"></span>
           <span class="box"><select id="auto-motor" aria-label="Motor for every design"><option value="">Best motor for all designs</option></select></span>

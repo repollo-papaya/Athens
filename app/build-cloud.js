@@ -82,6 +82,8 @@ $("d-sim").addEventListener("click", () => { B().openTab("fly"); simulate(); });
 addEventListener("builder-simulate", () => { B().openTab("fly"); simulate(); });
 
 // ----- Small DOM helper -----
+// lower-case the first word of a label for mid-sentence use, but keep tube names like "BT-80" as written
+const lower = (s) => /^[A-Z][a-z]/.test(s || "") ? s[0].toLowerCase() + s.slice(1) : (s || "");
 function el(tag, cls, ...kids) { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids) e.append(k instanceof Node ? k : document.createTextNode(k == null ? "" : String(k))); return e; }
 
 // ----- Saved designs (collection "designs"; the whole team can see them) -----
@@ -200,7 +202,7 @@ function renderAuto(r) {
   $("auto-list").replaceChildren(...r.designs.map(d => {
     const m = d.metrics;
     const card = el("div", "cand" + (d.rank === 1 ? " rec" : ""));
-    const top = el("div", "top2", el("span", "nm", m.fin_shape ? `${d.rank}. ${m.fin_shape} fins, ${m.tube_layout.toLowerCase()}` : `${d.rank}. ${d.motor}`));
+    const top = el("div", "top2", el("span", "nm", m.fin_shape ? `${d.rank}. ${m.fin_shape} fins, ${lower(m.tube_layout)}` : `${d.rank}. ${d.motor}`));
     if (d.rank === 1) top.append(el("span", "badge-rec", "Best"));
     card.append(top);
     card.append(el("div", "nums", `${B().alt(m.apogee_ft)}, ${fmt(m.duration_s)} s, score ${fmt(m.score)}, ${fmt(m.mass_g, 0)} g, ${fmt(m.stability_cal, 2)} cal`));

@@ -883,7 +883,7 @@
       }
       if (p.duration_s > 40 || p.duration_s < 37)
         add("should", p.duration_s > 40 ? `Comes down ${fmt(p.duration_s - 40, 1)} s too slowly` : `Comes down ${fmt(37 - p.duration_s, 1)} s too fast`,
-            fix ? `A ${len(fix.dia, 1)} canopy on ${fix.c.name} should land near 38.5 s.` : "Change the parachute size.",
+            fix ? `${/^(8|1[18](\D|$))/.test(len(fix.dia, 1)) ? "An" : "A"} ${len(fix.dia, 1)} canopy on ${fix.c.name} should land near 38.5 s.` : "Change the parachute size.",
             fix ? "Resize chute" : null, fix && (() => commit(() => { byId(fix.c.id).canopy_diameter_mm = fix.dia; }, fix.c.id)));
       else add("ok", `Duration ${fmt(p.duration_s, 1)} s, inside 37–40 s`, "");
     } else if (mount && tubes.length) add("info", "Simulate for apogee and duration", "Weight and stability update as you build; the flight needs OpenRocket.", "Simulate", () => dispatchEvent(new CustomEvent("builder-simulate")));
@@ -985,11 +985,12 @@
     const ready = canSimulate();
     $("d-sim").disabled = !ready.ok || !cloudReady; $("run").disabled = !ready.ok || !cloudReady;
     $("run").title = ready.ok ? "" : ready.why;
+    $("run-why").textContent = ready.ok ? "" : ready.why;
   }
   function canSimulate() {
-    if (!view.components.some(c => c.parent == null)) return { ok: false, why: "Build a rocket first." };
-    if (!view.motors.length) return { ok: false, why: "Add a motor mount (an inner tube) first." };
-    if (!view.motors[0].fits) return { ok: false, why: "The motor doesn't fit the mount." };
+    if (!view.components.some(c => c.parent == null)) return { ok: false, why: "Build a rocket on the Build tab first." };
+    if (!view.motors.length) return { ok: false, why: "Add a motor mount (an inner tube) on the Build tab first." };
+    if (!view.motors[0].fits) return { ok: false, why: "The motor doesn't fit the motor mount: pick another motor or change the mount." };
     return { ok: true };
   }
   let cloudReady = false;
@@ -1151,6 +1152,24 @@
     renameLinked(n) { const clean = link.id && link.sig === saveSig(); rocketName = n; if (clean) link.sig = saveSig(); save(); update(); },
     unlink() { link = { id: null, own: false, sig: null }; save(); update(); },
   };
+
+  // ---------------- Auto design on a phone: payload and motor fold under one line ----------------
+  {
+    const more = $("auto-more"), pane = $("pane-auto");
+    const setMore = (open) => { pane.classList.toggle("more-open", open); more.setAttribute("aria-expanded", String(open)); };
+    const sum = () => {
+      const g = (id) => $(id).value.trim() || "?", m = $("auto-motor");
+      $("auto-more-sum").textContent = `Eggs ${g("auto-egg")} g, protectors ${g("auto-protector")} g, altimeter ${g("auto-alt")} g. ` +
+        (m.value ? `Motor: ${m.selectedOptions[0]?.textContent.split(",")[0]}` : "Best motor for all designs") + ".";
+    };
+    more.addEventListener("click", () => setMore(more.getAttribute("aria-expanded") !== "true"));
+    // after build-cloud.js has refilled the motor list
+    const later = () => setTimeout(sum);
+    ["auto-egg", "auto-protector", "auto-alt", "auto-motor", "auto-motor-filter"].forEach(id => { $(id).addEventListener("input", later); $(id).addEventListener("change", later); });
+    // a weight out of range is reported under Start designing: open the section so the field can be fixed
+    $("auto-start").addEventListener("click", () => setTimeout(() => { if (/^Egg /.test($("auto-note").textContent)) setMore(true); }));
+    sum();
+  }
 
   // ---------------- start ----------------
   const getJson = (u) => fetch(u).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });

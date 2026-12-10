@@ -97,7 +97,7 @@
     group("Wood and inside parts", wood);
 
     const rec = [];
-    for (const c of R.chutes) rec.push(item("chute-" + c.id, c.name, c.canopy_diameter_mm ? `${L(c.canopy_diameter_mm)} canopy. The chute size sets the flight time: keep this one.` : null));
+    for (const c of R.chutes) rec.push(item("chute-" + c.id, c.name, c.canopy_diameter_mm ? `${L(c.canopy_diameter_mm)} canopy. ${R.chutes.length > 1 ? "Together the chutes set the flight time: keep these sizes." : "The chute size sets the flight time: keep this one."}` : null));
     for (const c of R.streamers) rec.push(item("streamer-" + c.id, c.name));
     const cordLen = Math.max(1000, 2.5 * R.s.length_mm);
     rec.push(R.cords.length ? item("cord", R.cords[0].name, `About ${L(cordLen, 0)} long (2–3 times the rocket).`)
@@ -274,6 +274,9 @@
     $("guide-title").textContent = `Build guide: ${b.rocketName()}`;
     loadTicks(); all = [];
     const scroll = window.scrollY;
+    // nothing to print or tick without a rocket
+    for (const id of ["guide-print", "guide-reset"]) $(id).hidden = !R.parts.length;
+    document.querySelector("#pane-guide .progress").hidden = !R.parts.length;
     if (!R.parts.length) {
       $("guide-body").replaceChildren(h("div", "card panel-pad", h("p", "note", "No rocket yet. Build one on the Build tab, let the Auto design tab make one, or "), h("div", "actions", (() => { const x = h("button", "btn primary", "Start from the team rocket"); x.type = "button"; x.addEventListener("click", () => document.querySelector('[data-start="team29"]').click()); return x; })())));
       progress(); return;

@@ -1,6 +1,6 @@
 # ARC Rocket Design Optimizer: Design Document
 
-Nov 17, 2026 · @Aldo Sanchez · Revised Nov 27, 2026
+Nov 17, 2026 · @Aldo Sanchez · Revised Nov 27 and Dec 9, 2026
 
 > **Revision, Nov 27, 2026.** Added [Categories of information](#categories-of-information),
 > which takes the team's three categories (launch conditions, fixed rocket components,
@@ -8,6 +8,10 @@ Nov 17, 2026 · @Aldo Sanchez · Revised Nov 27, 2026
 > [Data contracts](#data-contracts), the Firestore collections and the open questions
 > were updated to match. Firestore is now set up (project `athens-2509f`) and passes a
 > read/write connection test.
+>
+> **Revision, Dec 9, 2026.** Added [The app as built](#the-app-as-built), which describes the
+> pages and tabs the team uses today, the shared look from the redesign (one stylesheet,
+> blue for actions, orange for the flight) and the new 3D print tab.
 
 ## Purpose and goals
 
@@ -452,6 +456,43 @@ until the team wants studies to run without a laptop.
 Field use: launch fields often have weak signal. Before launch day the worker precomputes
 studies across a grid of conditions (temperature, wind, elevation, target) and saves them
 as one-page design cards the team can look up offline.
+
+## The app as built
+
+The plan above describes the target system. This is what the team uses today (December
+2026). It is a static site on GitHub Pages with no build step; Firestore carries saved
+conditions, saved designs, simulation jobs, automatic design runs and the team launch log,
+and the worker answers the jobs.
+
+Pages:
+
+- **Home** (`index.html`): what the rocket has to do (800 ft, 37 to 40 s, two unbroken
+  eggs, 650 g at most), six steps from idea to a better flight that each link to their tab,
+  the words beginners meet, and how the score works.
+- **Conditions** (`app/`): field elevation, wind, humidity and temperature, filled in from
+  the Open-Meteo forecast or typed in, saved to `launch_conditions`.
+- **Design** (`app/design.html`): one rocket at a time, kept in the browser and saved to
+  `designs` for the whole team. A status bar at the bottom always shows liftoff weight,
+  stability, the rules check and the last apogee, with Simulate.
+
+The Design page has seven tabs. Links such as `design.html#fly` open a tab.
+
+| Tab | What it does |
+|---|---|
+| Build | Draw the rocket from the team's parts: add, drag and resize parts, see length, mass, stability, CG and CP, and suggestions. Undo and redo cover every change. |
+| Fly | Pick conditions, motor and delay, simulate in OpenRocket, and see the predicted flight, suggestions and the 2027 rules check. |
+| Auto design | The worker builds rockets from the team's parts, tries every approved motor, fin shape and tube layout, and ranks them by score plus wind sensitivity. |
+| Wood | Fins, centering rings, bulkheads and motor mount with dimensions and options, and DXF files for the laser cutter. |
+| 3D print | Nose cone, transitions and shop tools (fin-line marking ring, line-and-square guide, fin alignment guides, tube cutting guides, CG stand). Each part has a 3D view, a layer-by-layer preview with print time, filament and settings for common slicers, 3MF and STL files, a paper drawing, and a chat in the browser that changes walls, ribs, infill, supports and sizes without touching the simulation. |
+| Guide | A shopping list, build steps with this rocket's measurements, and a launch-day checklist, all with tick boxes and a print layout. |
+| Data | The launch log (kept in the browser, shared through `flights`), what the launches say about the predictions, what nose weight and parachute to change between flights, and a printable field card for use without signal. |
+
+Look and feel: every page uses one stylesheet, `athens.css`. Blue marks anything you can
+press; orange marks the target and the flight (dimension lines, the selected part, the best
+result, Simulate) and is never used for text. Both light and dark themes are supported;
+paper is always light. Pages work on phones down to 320 px wide, with all seven tabs on one
+line, and on most phones the key numbers and buttons of Build, Fly and Auto design sit above the
+status bar. Tabs move with the arrow keys, and motion follows the reduced-motion setting.
 
 ## Security and cost controls
 
