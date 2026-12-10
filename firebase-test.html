@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap">
 <link rel="stylesheet" href="athens.css">
 <style>
-  /* Connection test: a five-step checklist that fills in as the test runs. */
+  /* Connection test: a six-step checklist that fills in as the test runs. */
   main.wrap { max-width: 46rem; padding-block: 2.25rem 4rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
   .lede, .note { color: var(--muted); max-width: 65ch; } .lede { margin-top: 0.6rem; } .note { font-size: 0.875rem; }
   .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.9rem; }
@@ -39,7 +39,7 @@
 <main class="wrap">
   <header>
     <h1>Firestore connection test</h1>
-    <p class="lede">Signs in anonymously, writes one document to <code>connection_tests</code>, reads it back, deletes it and confirms it is gone. Nothing is left in the database afterwards.</p>
+    <p class="lede">Signs in (as you, if you are signed in to the app; otherwise anonymously), writes one document to <code>connection_tests</code>, reads it back, deletes it and confirms it is gone. Nothing is left in the database afterwards.</p>
   </header>
 
   <section id="setup" class="panel warn" hidden>
@@ -53,11 +53,12 @@
       <span class="project" id="project">Loading settings&hellip;</span>
     </div>
     <ol class="steps" id="steps">
-      <li data-step="auth"><span class="n">1</span><span class="t">Sign in anonymously<span class="d">Firebase Auth</span></span><span class="pill">Waiting</span></li>
+      <li data-step="auth"><span class="n">1</span><span class="t">Sign in<span class="d">Firebase Auth</span></span><span class="pill">Waiting</span></li>
       <li data-step="write"><span class="n">2</span><span class="t">Write a test document<span class="d">connection_tests</span></span><span class="pill">Waiting</span></li>
       <li data-step="read"><span class="n">3</span><span class="t">Read it back from the server<span class="d">Compares the message that was written</span></span><span class="pill">Waiting</span></li>
       <li data-step="delete"><span class="n">4</span><span class="t">Delete the document</span><span class="pill">Waiting</span></li>
-      <li data-step="verify"><span class="n">5</span><span class="t">Confirm it is gone<span class="d">Also removes the temporary anonymous user</span></span><span class="pill">Waiting</span></li>
+      <li data-step="verify"><span class="n">5</span><span class="t">Confirm it is gone<span class="d">Also removes the temporary anonymous user, if the test made one</span></span><span class="pill">Waiting</span></li>
+      <li data-step="names"><span class="n">6</span><span class="t">Check which rules are published<span class="d">Sign-in with names, or the older anonymous rules</span></span><span class="pill">Waiting</span></li>
     </ol>
     <div id="result" class="result" hidden></div>
   </section>
@@ -127,16 +128,18 @@
   async function runTest() {
     runBtn.disabled = true;
     resultEl.hidden = true;
-    ["auth", "write", "read", "delete", "verify"].forEach(s => setStep(s, "waiting"));
+    ["auth", "write", "read", "delete", "verify", "names"].forEach(s => setStep(s, "waiting"));
     const started = performance.now();
     let current = "auth";
-    let user;
+    let user, madeUser = false;
     try {
       setStep("auth", "running");
       const { auth, fs, authInstance, db } = await loadSdk();
-      const cred = await auth.signInAnonymously(authInstance);
-      user = cred.user;
-      setStep("auth", "passed", "Signed in as anonymous user " + user.uid.slice(0, 8) + "…");
+      // Someone signed in to the app stays signed in: the test uses that account and never deletes it.
+      if (authInstance.authStateReady) await authInstance.authStateReady();
+      user = authInstance.currentUser;
+      if (!user) { user = (await auth.signInAnonymously(authInstance)).user; madeUser = true; }
+      setStep("auth", "passed", user.isAnonymous ? "Signed in as anonymous user " + user.uid.slice(0, 8) + "…" : "Signed in as " + (user.displayName || user.email));
 
       current = "write";
       setStep("write", "running");
@@ -168,9 +171,19 @@
       const gone = await fs.getDocFromServer(ref);
       if (gone.exists()) throw new Error("The document still exists after deleting it.");
       let cleanup = "Document no longer exists";
-      try { await user.delete(); cleanup += "; anonymous user removed"; }
-      catch { cleanup += "; anonymous user kept (harmless)"; }
+      if (madeUser) {
+        try { await user.delete(); cleanup += "; anonymous user removed"; }
+        catch { cleanup += "; anonymous user kept (harmless)"; }
+      }
       setStep("verify", "passed", cleanup);
+
+      current = "names";
+      setStep("names", "running");
+      try { await fs.getDocFromServer(fs.doc(db, "meta", "rules")); setStep("names", "passed", "Sign-in with names is on (the rules with members and the team code are published)."); }
+      catch (err) {
+        if (err.code !== "permission-denied") throw err;
+        setStep("names", "passed", "Older rules: everyone signs in anonymously. To switch on names, follow docs/firebase-setup.md.");
+      }
 
       const ms = Math.round(performance.now() - started);
       resultEl.className = "result passed";
@@ -179,7 +192,7 @@
       console.error(err);
       setStep(current, "failed", explain(err), true);
       resultEl.className = "result failed";
-      resultEl.textContent = "Connection test failed at step " + (["auth", "write", "read", "delete", "verify"].indexOf(current) + 1) + ". See the message above.";
+      resultEl.textContent = "Connection test failed at step " + (["auth", "write", "read", "delete", "verify", "names"].indexOf(current) + 1) + ". See the message above.";
     } finally {
       resultEl.hidden = false;
       runBtn.disabled = !configured;

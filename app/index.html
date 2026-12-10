@@ -9,14 +9,13 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap">
 <link rel="stylesheet" href="../athens.css">
+<link rel="stylesheet" href="../auth.css">
 <style>
   /* Conditions: fill the four numbers in from the forecast, check them, save. Saved conditions sit
      beside the form on a computer and below it on a phone. */
   main.wrap { padding-block: 2.25rem 4rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
   main.wrap > * { min-width: 0; }
   .lede { color: var(--muted); max-width: 62ch; margin-top: 0.6rem; }
-  .who { font-size: 0.8125rem; color: var(--muted); padding-left: 0.6rem; margin-right: 0.6rem; border-left: 1px solid var(--line); }
-  @media (max-width: 40rem) { .who { display: none; } }
   .cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; align-items: start; }
   .cols > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; min-width: 0; }
   @media (min-width: 1120px) { .cols { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 2.5rem; } }
@@ -59,13 +58,16 @@
   .saved .btn { justify-self: start; margin-top: 0.4rem; }
 
   /* saved conditions: a table on a computer, one block per entry on a phone so Simulate stays in reach */
-  .history h2 { margin-bottom: 0.5rem; }
+  .history h2 { margin-bottom: 0.25rem; }
+  .history-note { margin-bottom: 0.5rem; max-width: 60ch; }
   table { border-collapse: collapse; width: 100%; font-size: 0.9375rem; }
   th, td { text-align: right; padding: 0.55rem 0.5rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
   th { font-size: 0.8125rem; font-weight: 400; color: var(--muted); }
   th:first-child, td:first-child { text-align: left; padding-left: 0; }
   th:last-child, td:last-child { padding-right: 0; }
   tr.new td { background: var(--ok-bg); }
+  td .by { display: block; font-size: 0.8125rem; color: var(--muted); font-weight: 400; }
+  td .by.mine { color: var(--fg); font-weight: 600; }
   .empty { color: var(--muted); white-space: normal; text-align: left; }
   @media (max-width: 35rem) {
     thead { display: none; }
@@ -92,7 +94,7 @@
       <a href="../">Home</a>
       <a href="./" aria-current="page">Conditions</a>
       <a href="design.html">Design</a>
-      <span class="who" id="who">Connecting&hellip;</span>
+      <span id="who"></span>
     </nav>
   </div>
 </header>
@@ -170,10 +172,11 @@
   </section>
 
   <section class="history">
-    <h2>Your saved conditions</h2>
+    <h2 id="history-title">Your saved conditions</h2>
+    <p class="hint history-note">Simulate flies the team rocket (29 mm mount, F59WT-5). To fly a rocket you designed, pick these conditions on the Fly tab in <a href="design.html">Design</a>.</p>
     <div>
       <table>
-        <thead><tr><th>Saved</th><th>Elevation</th><th>Wind</th><th>Humidity</th><th>Temp</th><th><span class="sr-only">Simulate</span></th></tr></thead>
+        <thead><tr><th>Saved</th><th>Elevation</th><th>Wind</th><th>Humidity</th><th>Temp</th><th><span class="sr-only">Simulate the team rocket</span></th></tr></thead>
         <tbody id="rows"><tr><td colspan="6" class="empty">Loading&hellip;</td></tr></tbody>
       </table>
     </div>
@@ -184,12 +187,10 @@
 
 <script src="weather.js"></script>
 <script type="module">
-  import { firebaseConfig } from "../firebase-config.js";
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-  import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+  import { db, start, named, who } from "./auth.js";
   import {
-    getFirestore, collection, addDoc, getDocFromServer, getDocsFromServer,
-    query, where, limit, serverTimestamp, onSnapshot
+    collection, addDoc, getDocFromServer, getDocsFromServer,
+    query, where, limit, orderBy, serverTimestamp, onSnapshot
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
   const FIELDS = ["elevation_ft", "wind_mph", "humidity_pct", "temperature_f"];
@@ -198,8 +199,8 @@
   const statusEl = document.getElementById("status");
   const savedEl = document.getElementById("saved");
   const rowsEl = document.getElementById("rows");
-  const whoEl = document.getElementById("who");
   const simEl = document.getElementById("sim");
+  const historyTitle = document.getElementById("history-title");
   const simStatusEl = document.getElementById("sim-status");
   const simForEl = document.getElementById("sim-for");
   const simNoteEl = document.getElementById("sim-note");
@@ -208,9 +209,6 @@
   const QUALIFICATION_TARGET_FT = 800;      // ARC 2027 qualification target
   const DURATION_WINDOW_S = [37, 40];       // ARC 2027 duration window
 
-  const app = initializeApp(firebaseConfig);
-  const auth = getAuth(app);
-  const db = getFirestore(app);
   let user = null;
 
   function setStatus(text, isError) {
@@ -225,7 +223,7 @@
     if (code === "unavailable")
       return "Could not reach the database. Check your connection and try again.";
     if (code.startsWith("auth/"))
-      return "Could not sign in (" + code + "). Check that anonymous sign-in is enabled in Firebase.";
+      return "Could not sign in (" + code + "). See docs/firebase-setup.md.";
     return (code ? code + ": " : "") + ((err && err.message) || String(err));
   }
 
@@ -264,7 +262,10 @@
 
   async function loadRecent(highlightId) {
     try {
-      const snap = await getDocsFromServer(query(collection(db, "launch_conditions"), where("uid", "==", user.uid), limit(50)));
+      // With names on, everyone sees the team's saved conditions and who saved them; before that, only your own.
+      const snap = await getDocsFromServer(named()
+        ? query(collection(db, "launch_conditions"), orderBy("created_at", "desc"), limit(50))
+        : query(collection(db, "launch_conditions"), where("uid", "==", user.uid), limit(50)));
       const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }))
         .sort((a, b) => (b.created_at?.toMillis?.() ?? 0) - (a.created_at?.toMillis?.() ?? 0))
         .slice(0, 10);
@@ -276,12 +277,17 @@
         const tr = document.createElement("tr");
         if (d.id === highlightId) tr.className = "new";
         const w = d.weather || {};
-        for (const text of [when(d.created_at), fmt(w.elevation_ft, " ft"), fmt(w.wind_mph, " mph"), fmt(w.humidity_pct, "%"), fmt(w.temperature_f, " °F")]) {
+        const by = who(d.uid);
+        const first = document.createElement("td");
+        first.append(when(d.created_at));
+        if (named()) { const s = document.createElement("span"); s.className = "by" + (by.mine ? " mine" : ""); s.textContent = by.mine ? "yours" : by.name; first.append(s); }
+        tr.appendChild(first);
+        for (const text of [fmt(w.elevation_ft, " ft"), fmt(w.wind_mph, " mph"), fmt(w.humidity_pct, "%"), fmt(w.temperature_f, " °F")]) {
           const td = document.createElement("td"); td.textContent = text; tr.appendChild(td);
         }
         const act = document.createElement("td");
         act.className = "act";
-        act.appendChild(simulateButton(w, d.id, "Simulate"));
+        act.appendChild(simulateButton(w, d.id, "Simulate team rocket"));
         tr.appendChild(act);
         return tr;
       }));
@@ -421,7 +427,7 @@
       const meta = document.createElement("div");
       meta.className = "meta";
       meta.textContent = `Saved ${when(snap.data().created_at)}. Choose them under Launch conditions on the Fly tab, or simulate the team rocket now.`;
-      savedEl.append(head, vals, meta, simulateButton(stored, ref.id, "Simulate this flight"));
+      savedEl.append(head, vals, meta, simulateButton(stored, ref.id, "Simulate the team rocket"));
       savedEl.hidden = false;
       setStatus("");
       await loadRecent(ref.id);
@@ -433,19 +439,29 @@
     }
   });
 
-  onAuthStateChanged(auth, async (u) => {
-    if (!u) return;
-    user = u;
-    whoEl.textContent = "Guest " + u.uid.slice(0, 6);
-    saveBtn.disabled = false;
-    setStatus("");
-    await loadRecent();
-  });
-
-  signInAnonymously(auth).catch((err) => {
-    whoEl.textContent = "Not connected";
-    setStatus(explain(err), true);
-    rowsEl.innerHTML = '<tr><td colspan="6" class="empty">Not connected to the database.</td></tr>';
+  // Sign-in (app/auth.js): saving and the saved list wait for someone to be signed in.
+  start({
+    gate: true,
+    async onChange(s) {
+      user = s;
+      saveBtn.disabled = !s;
+      historyTitle.textContent = s && !s.legacy ? "Saved conditions" : "Your saved conditions";
+      if (!s) {
+        setStatus("");
+        rowsEl.innerHTML = '<tr><td colspan="6" class="empty"></td></tr>';
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "btn"; b.textContent = "Sign in to see and save conditions";
+        b.addEventListener("click", () => window.athensAuth.open("signin"));
+        rowsEl.querySelector("td").append(b);
+        return;
+      }
+      setStatus("");
+      await loadRecent();
+    },
+    onError(text) {
+      setStatus(text, true);
+      rowsEl.innerHTML = '<tr><td colspan="6" class="empty">Not connected to the database.</td></tr>';
+    },
   });
 </script>
 </body>

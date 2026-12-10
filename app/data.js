@@ -319,7 +319,7 @@
       const sc = score(f), off = f.predicted_ft > 0 ? f.apogee_ft - f.predicted_ft : null;
       const tr = h("tr");
       const rk = td(f.rocket || "—", "nm", [f.eggs === "cracked" ? "eggs cracked: doesn't count" : null, f.motor, f.notes].filter(Boolean).join(", "));
-      if (f.cloud_id && !f.mine) rk.firstChild.after(h("span", "team", "team"));
+      if (f.cloud_id && !f.mine) rk.firstChild.after(h("span", "team", f.by || "team"));
       tr.append(td(f.date || "—"), rk,
         td(`${r0(f.apogee_ft)} ft`, Math.abs(f.apogee_ft - 800) <= 25 ? "good" : ""),
         td(f.predicted_ft > 0 ? `${r0(f.predicted_ft)} ft` : "—", "", off != null ? `${signed(r0(off), " ft")} off` : null),
@@ -445,9 +445,11 @@
       const team = await C().teamFlights();
       let added = 0;
       for (const t of team) {
-        if (hidden.has(t.cloud_id) || flights.some(f => f.cloud_id === t.cloud_id)) continue;
+        if (hidden.has(t.cloud_id)) continue;
+        const known = flights.find(f => f.cloud_id === t.cloud_id);
+        if (known) { known.mine = t.mine; known.by = t.by; continue; }  // who saved it, for whoever is signed in now
         const local = flights.find(f => !f.cloud_id && same(f, t));
-        if (local) { local.cloud_id = t.cloud_id; local.mine = t.mine; continue; }
+        if (local) { local.cloud_id = t.cloud_id; local.mine = t.mine; local.by = t.by; continue; }
         flights.push({ ...t, added: Date.now() + added }); added++;
       }
       // flights a teammate deleted from the team log
