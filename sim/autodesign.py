@@ -1,9 +1,10 @@
 """Design rockets automatically for the ARC goals, with OpenRocket in the loop.
 
 Every design is a part list in the builder's format (app/builder.js, sim/build.py), made from the
-team's parts: the ARC foam nose cone, a BT-80 payload tube with two eggs in protectors and an
-altimeter bay, the BT-80 to BT-70 transition, and a BT-70 booster tube with the motor mount,
-centering rings, shock cord, parachute and fins.
+team's parts. The two eggs in protectors and the altimeter bay always ride in the TOP tube; the
+motor mount, centering rings, shock cord, parachute and fins are in the BOTTOM (booster) tube. Three
+tube orders: BT-80 on top over a BT-70 booster (ARC foam nose, the team's rocket); BT-70 on top over
+a BT-80 booster (a 3D-printed BT-70 nose); and BT-80 on top, a BT-70 waist and a BT-80 booster.
 
 How it searches
   All designs in one run use ONE motor: the one asked for, or the best one found (step 3).
@@ -11,8 +12,8 @@ How it searches
   1. Screen: every approved motor flies once in a baseline rocket; motors that can't reach the
      target, or would need the rocket to go over the mass limit, are dropped.
   2. Shape: for the most promising motors, every fin shape (swept, clipped delta, rectangular,
-     elliptical, four fins) and tube layout is tried: big tube on top (short, standard and long BT-80
-     and BT-70) and big tube on the bottom (BT-80 payload, BT-70 waist, BT-80 booster).
+     elliptical, four fins) and tube layout is tried: BT-80 on top (short, standard and long tubes),
+     BT-70 on top with the BT-80 at the motor, and BT-80 on top with a BT-70 waist and BT-80 booster.
      Every fin has a through-the-wall tab between the centering rings; the rail buttons all reach the
      rail (a standoff rail guide on a BT-70 booster).
      Each variant's fins are sized for the same stability, it flies in calm air and in 10 mph wind,
@@ -69,18 +70,35 @@ FIN_SHAPES = {
     "elliptical": {"label": "Elliptical", "type": "EllipticalFinSet", "count": 3, "root": 90.0, "tip": 0.0, "sweep": 0.0},
     "four":       {"label": "Four swept", "type": "TrapezoidFinSet", "count": 4, "root": 80.0, "tip": 35.0, "sweep": 40.0},
 }
-# Tube layouts. "big_top": nose, BT-80 payload, BT-80 to BT-70 transition, BT-70 booster (the team's rocket).
-# "coke": the same nose and BT-80 payload, then 80 to 70, a BT-70 waist, 70 to 80 and a BT-80 booster, so the
-# bottom tube is the big one. Eggs stay in the BT-80 payload in both (their protectors don't fit a BT-70).
+# Tube layouts, top to bottom. The eggs and the altimeter bay always ride in the TOP tube, whichever size it is;
+# the motor mount, fins, shock cord and parachute are in the BOTTOM (booster) tube.
+#   "big_top":   ARC foam nose, BT-80 top tube, BT-80 to BT-70 transition, BT-70 booster (the team's rocket).
+#   "small_top": 3D-printed BT-70 nose, BT-70 top tube, BT-70 to BT-80 transition, BT-80 booster at the motor
+#                (the BT-80 is at least 12 in, as ARC requires one T-80 tube that long).
+#   "coke":      ARC foam nose, BT-80 top tube, 80 to 70, a BT-70 waist, 70 to 80 and a BT-80 booster.
+# top_mm is the top tube's length (a BT-80 top tube is at least 12 in; a BT-70 one is as long as the eggs and bay need).
 TUBE_LAYOUTS = {
-    "standard":     {"label": "Standard tubes", "order": "big_top", "bt80_mm": 330.0, "booster_extra_mm": 0.0},
-    "short":        {"label": "Short payload tube", "order": "big_top", "bt80_mm": 310.0, "booster_extra_mm": 0.0},
-    "long_payload": {"label": "Long payload tube", "order": "big_top", "bt80_mm": 400.0, "booster_extra_mm": 0.0},
-    "long_booster": {"label": "Long booster tube", "order": "big_top", "bt80_mm": 330.0, "booster_extra_mm": 80.0},
-    "coke_short":   {"label": "BT-80 bottom, short BT-70 waist", "order": "coke", "bt80_mm": 310.0, "waist_mm": 60.0, "booster_extra_mm": 0.0},
-    "coke_long":    {"label": "BT-80 bottom, long BT-70 waist", "order": "coke", "bt80_mm": 330.0, "waist_mm": 150.0, "booster_extra_mm": 0.0},
+    "standard":     {"label": "Standard tubes", "order": "big_top", "top_mm": 330.0, "booster_extra_mm": 0.0},
+    "short":        {"label": "Short top tube", "order": "big_top", "top_mm": 310.0, "booster_extra_mm": 0.0},
+    "long_payload": {"label": "Long top tube", "order": "big_top", "top_mm": 400.0, "booster_extra_mm": 0.0},
+    "long_booster": {"label": "Long booster tube", "order": "big_top", "top_mm": 330.0, "booster_extra_mm": 80.0},
+    "small_top":    {"label": "BT-70 on top, BT-80 at the motor", "order": "small_top", "top_mm": 305.0, "booster_extra_mm": 0.0},
+    "small_top_long": {"label": "BT-70 on top, long BT-80 at the motor", "order": "small_top", "top_mm": 305.0, "booster_extra_mm": 80.0},
+    "coke_short":   {"label": "BT-80 bottom, short BT-70 waist", "order": "coke", "top_mm": 310.0, "waist_mm": 60.0, "booster_extra_mm": 0.0},
+    "coke_long":    {"label": "BT-80 bottom, long BT-70 waist", "order": "coke", "top_mm": 330.0, "waist_mm": 150.0, "booster_extra_mm": 0.0},
 }
-ORDER_LABEL = {"big_top": "Big tube on top: BT-80 over BT-70", "coke": "Big tube on the bottom: BT-80, BT-70 waist, BT-80 booster"}
+ORDER_LABEL = {"big_top": "BT-80 on top, BT-70 at the motor",
+               "small_top": "BT-70 on top, BT-80 at the motor",
+               "coke": "BT-80 on top, BT-70 waist, BT-80 at the motor"}
+FIRST_OF_ORDER = {"small_top", "coke_short"}         # tried first, so every tube order gets compared
+EGGS_MM = 30.0 + 2 * 80.0 + 101.6 + 10.0             # eggs in protectors end to end, then the altimeter bay
+# BT-70 top tube: no foam nose fits it, so a printed one (the 3D print tab makes it): the foam nose's ellipsoid shape
+# scaled to a BT-70, hollow PLA with a 1 in shoulder. About 20 g; weigh yours.
+PRINTED_NOSE_70 = {"type": "NoseCone", "name": "3D-printed BT-70 nose cone (PLA)", "shape": "ELLIPSOID", "shape_param": 0.0,
+                   "length_mm": 54.0, "fore_radius_mm": 0.0, "aft_radius_mm": 28.16, "filled": False, "thickness_mm": 1.2,
+                   "fore_shoulder_length_mm": 0.0, "fore_shoulder_radius_mm": 0.0, "fore_shoulder_thickness_mm": 0.0, "fore_shoulder_capped": False,
+                   "aft_shoulder_length_mm": 25.4, "aft_shoulder_radius_mm": 27.0, "aft_shoulder_thickness_mm": 1.2, "aft_shoulder_capped": True,
+                   "mass_g": 20.0, "weighed": True, "material": "PLA", "finish_key": "NORMAL", "axial_method": "AFTER", "axial_offset_mm": 0}
 STANDOFF_MM = BT80[0] - BT70[0]     # Apogee 13529 conformal standoff rail guide: on a BT-70 it reaches the rail like a button on BT-80
 STANDOFF_GUIDE = {"type": "RailButton", "name": "Standoff rail guide (Apogee 13529)", "outer_diameter_mm": 9.7, "inner_diameter_mm": 8.0,
                   "height_mm": round(9.7 + STANDOFF_MM, 2), "base_height_mm": round(2 + STANDOFF_MM, 2), "flange_height_mm": 2.0, "screw_height_mm": 0.0,
@@ -155,11 +173,14 @@ def make_spec(team: dict, d: dict) -> dict:
     tc = {c["id"]: c for c in team["components"]}
     take = lambda i, **kw: {k: v for k, v in {**tc[i], **kw}.items()
                             if k not in ("x_mm", "cg_x_mm", "offset_in_parent_mm", "calculated_mass_g", "depth", "movable", "internal", "label")}
-    coke = d.get("order") == "coke"
-    L1, LB = d["bt80_mm"], d["booster_mm"]
-    ri1 = BT80[0] - BT80[1]
-    boost = BT80 if coke else BT70                      # the booster tube: motor mount, rings, fins, chute
-    bid = "bt80b" if coke else "bt70"
+    order = d.get("order", "big_top")
+    coke, small = order == "coke", order == "small_top"
+    L1, LB = d["top_mm"], d["booster_mm"]
+    top = BT70 if small else BT80                       # the top tube: eggs and altimeter bay
+    tid = "bt70" if small else "bt80"
+    ri1 = top[0] - top[1]
+    boost = BT70 if order == "big_top" else BT80        # the booster tube: motor mount, rings, fins, chute
+    bid = "bt80b" if boost is BT80 else "bt70"
     rib = boost[0] - boost[1]
     mount_ri = m["diameter_mm"] / 2 + 0.05
     mount_ro = mount_ri + 0.8
@@ -170,19 +191,20 @@ def make_spec(team: dict, d: dict) -> dict:
                                                    "thickness_mm": od[1], "material": "Paper (spiral tube)", "weighed": False, "finish_key": "NORMAL",
                                                    "axial_method": "AFTER", "axial_offset_mm": 0, "mass_g": _shell(L, od[0], od[0] - od[1], DENSITY["Paper (spiral tube)"])}
     comps = [
-        take(0, id="nose", parent=None, name="66 mm ARC foam nose cone", weighed=True),
+        {**PRINTED_NOSE_70, "id": "nose", "parent": None} if small else take(0, id="nose", parent=None, name="66 mm ARC foam nose cone", weighed=True),
         {"id": "ballast", "parent": "nose", "type": "MassComponent", "name": "Nose ballast", "mass_g": r1(d["ballast_g"]), "length_mm": 20,
-         "radius_mm": 20, "weighed": True, "axial_method": "TOP", "axial_offset_mm": round(tc[0]["length_mm"] * 0.55, 1)},
-        tube("bt80", "BT-80 payload tube" if coke else "BT-80 body tube", L1, BT80),
+         "radius_mm": 16 if small else 20, "weighed": True, "axial_method": "TOP",
+         "axial_offset_mm": round((PRINTED_NOSE_70 if small else tc[0])["length_mm"] * 0.55, 1)},
+        tube(tid, f"{'BT-70' if small else 'BT-80'} top tube (eggs and altimeter)", L1, top),
     ]
     at = 30.0
     for k in (1, 2):
-        comps.append({"id": f"egg{k}", "parent": "bt80", "type": "MassComponent", "name": f"Large egg {k} in protector", "mass_g": d["egg_g"] + d["protector_g"],
-                      "length_mm": 76, "radius_mm": 32, "weighed": True, "axial_method": "TOP", "axial_offset_mm": at})
+        comps.append({"id": f"egg{k}", "parent": tid, "type": "MassComponent", "name": f"Large egg {k} in protector", "mass_g": d["egg_g"] + d["protector_g"],
+                      "length_mm": 76, "radius_mm": round(min(32.0, ri1 - 0.5), 1), "weighed": True, "axial_method": "TOP", "axial_offset_mm": at})
         at += 80
     bay_ri = ri1 - 0.8
     comps += [
-        {"id": "bay", "parent": "bt80", "type": "TubeCoupler", "name": "Altimeter bay", "length_mm": 101.6, "outer_radius_mm": ri1, "inner_radius_mm": bay_ri,
+        {"id": "bay", "parent": tid, "type": "TubeCoupler", "name": "Altimeter bay", "length_mm": 101.6, "outer_radius_mm": ri1, "inner_radius_mm": bay_ri,
          "material": "Cardboard", "weighed": False, "axial_method": "TOP", "axial_offset_mm": at, "mass_g": _shell(101.6, ri1, bay_ri, DENSITY["Cardboard"])},
         {"id": "bay_front", "parent": "bay", "type": "Bulkhead", "name": "Bay bulkhead (front)", "length_mm": 6.4, "outer_radius_mm": bay_ri,
          "material": "Birch plywood", "weighed": False, "axial_method": "TOP", "axial_offset_mm": 0, "mass_g": _shell(6.4, bay_ri, 0, DENSITY["Birch plywood"])},
@@ -190,14 +212,18 @@ def make_spec(team: dict, d: dict) -> dict:
          "radius_mm": 12.5, "weighed": True, "axial_method": "MIDDLE", "axial_offset_mm": 0},
         {"id": "bay_back", "parent": "bay", "type": "Bulkhead", "name": "Bay bulkhead (back)", "length_mm": 6.4, "outer_radius_mm": bay_ri,
          "material": "Birch plywood", "weighed": False, "axial_method": "BOTTOM", "axial_offset_mm": 0, "mass_g": _shell(6.4, bay_ri, 0, DENSITY["Birch plywood"])},
-        take(7, id="rail1", parent="bt80", name="1010 rail button", axial_method="MIDDLE", axial_offset_mm=0, weighed=True, angle_deg=rail_angle),
-        take(11, id="transition", parent=None, name="Transition, BT-80 to BT-70", weighed=True, auto_radius=False),
     ]
+    # Front rail button on the top tube: a plain button on a BT-80, the standoff guide on a BT-70 (it reaches the rail
+    # the BT-80 rests on).
+    front = {"id": "rail1", "parent": tid, "axial_method": "MIDDLE", "axial_offset_mm": 0, "angle_deg": rail_angle}
+    comps.append({**STANDOFF_GUIDE, **front} if small else take(7, **front, name="1010 rail button", weighed=True))
+    comps.append(_flip(take(11, id="transition", parent=None, name="Transition, BT-70 to BT-80", weighed=True, auto_radius=False)) if small
+                 else take(11, id="transition", parent=None, name="Transition, BT-80 to BT-70", weighed=True, auto_radius=False))
     if coke:
         comps += [tube("bt70", "BT-70 waist tube", d["waist_mm"], BT70),
                   _flip(take(11, id="transition2", parent=None, name="Transition, BT-70 to BT-80", weighed=True, auto_radius=False))]
     comps += [
-        tube(bid, "BT-80 booster tube" if coke else "BT-70 body tube", LB, boost),
+        tube(bid, f"{'BT-80' if boost is BT80 else 'BT-70'} booster tube (motor, fins, parachute)", LB, boost),
         {"id": "cord", "parent": bid, "type": "ShockCord", "name": "Shock cord", "mass_g": 8, "length_mm": 40, "radius_mm": 12, "cord_length_mm": 1000,
          "weighed": True, "axial_method": "TOP", "axial_offset_mm": 0},
         {"id": "chute", "parent": bid, "type": "Parachute", "name": f"Parachute, {d['chute_mm'] / 25.4:.1f} in nylon", "canopy_diameter_mm": r1(d["chute_mm"]),
@@ -217,7 +243,7 @@ def make_spec(team: dict, d: dict) -> dict:
     # Aft rail button near the fins, on the same line as the front one. On a BT-80 booster it's a plain button;
     # on a BT-70 booster it's the standoff guide, which reaches the rail the BT-80 rests on.
     aft = {"id": "rail2", "parent": bid, "axial_method": "BOTTOM", "axial_offset_mm": -60, "angle_deg": rail_angle}
-    comps.append(take(8, **aft, name="1010 rail button", weighed=True) if coke else {**STANDOFF_GUIDE, **aft})
+    comps.append(take(8, **aft, name="1010 rail button", weighed=True) if boost is BT80 else {**STANDOFF_GUIDE, **aft})
     return {"components": comps, "motor_key": m["key"], "delay_s": d["delay_s"]}
 
 
@@ -282,7 +308,11 @@ def base_choices(entry, payload, shape="swept", layout="standard"):
     mount_len = max(70.0, entry["length_mm"] + 10)
     booster = max(254.0, round(mount_len + 120, 0))   # room for shock cord, chute and the mount
     fs, tl = FIN_SHAPES[shape], TUBE_LAYOUTS[layout]
-    return {"motor": entry, "order": tl["order"], "bt80_mm": max(T80_MIN_MM + 5, tl["bt80_mm"]), "booster_mm": booster + tl["booster_extra_mm"],
+    small = tl["order"] == "small_top"
+    top_mm = max(EGGS_MM, tl["top_mm"]) if small else max(T80_MIN_MM + 5, tl["top_mm"])
+    if small:
+        booster = max(booster, T80_MIN_MM + 5)          # the BT-80 is the booster: ARC wants it at least 12 in
+    return {"motor": entry, "order": tl["order"], "top_mm": top_mm, "booster_mm": booster + tl["booster_extra_mm"],
             "waist_mm": tl.get("waist_mm", 0.0),
             "fins": {"shape": shape, "type": fs["type"], "count": fs["count"], "root": fs["root"], "tip": fs["tip"], "span": 50.0,
                      "sweep": fs["sweep"], "thick": FIN_THICKNESS_MM},
@@ -290,8 +320,34 @@ def base_choices(entry, payload, shape="swept", layout="standard"):
             "chute_mm": 457.2, "ballast_g": 0.0, "delay_s": nearest_delay(entry, 6), **payload}
 
 
+SKIP_IN_STACK = {"CenteringRing", "Bulkhead", "ShockCord", "RailButton"}
+
+
+def stack(spec):
+    """Top to bottom: each airframe part, how long it is and what goes in it (for the results card)."""
+    comps = spec["components"]
+    kids = lambda pid: [c for c in comps if c.get("parent") == pid]
+    out = []
+    for c in comps:
+        if c.get("parent") is not None:
+            continue
+        holds = []
+        for k in kids(c["id"]):
+            if k["type"] in SKIP_IN_STACK or (k["type"] == "MassComponent" and k.get("mass_g", 0) <= 0):
+                continue
+            holds.append(k["name"])
+        if c["type"] == "BodyTube":
+            fore = aft = c["outer_radius_mm"]
+        else:
+            fore, aft = c.get("fore_radius_mm", 0.0), c.get("aft_radius_mm", 0.0)
+        out.append({"part": c["name"], "type": c["type"], "length_mm": c.get("length_mm"),
+                    "fore_dia_mm": round(2 * (fore or 0.0), 1), "aft_dia_mm": round(2 * (aft or 0.0), 1), "holds": holds})
+    return out
+
+
 def variant_label(d):
-    return f"{FIN_SHAPES[d['shape']]['label']} fins, {TUBE_LAYOUTS[d['layout']]['label'].lower()}"
+    t = TUBE_LAYOUTS[d['layout']]['label']
+    return f"{FIN_SHAPES[d['shape']]['label']} fins, {t[0].lower() + t[1:] if t[1:2].islower() else t}"
 
 
 def size_airframe(ev, team, d):
@@ -299,7 +355,7 @@ def size_airframe(ev, team, d):
     d = json.loads(json.dumps(d))
     s = ev.static(make_spec(team, d), d["motor"])
     if s["airframe_length_mm"] < LENGTH_MIN_MM:
-        d["bt80_mm"] += LENGTH_MIN_MM - s["airframe_length_mm"] + 5
+        d["top_mm"] += LENGTH_MIN_MM - s["airframe_length_mm"] + 5
     lo, hi = 25.0, 110.0
     for _ in range(7):   # bisection on span
         mid = (lo + hi) / 2
@@ -379,7 +435,7 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
         d["fins"]["span"] = 60.0                         # fins sized later, only for the motors that pass
         s = ev.static(make_spec(team, d), e)
         if s["airframe_length_mm"] < LENGTH_MIN_MM:
-            d["bt80_mm"] += LENGTH_MIN_MM - s["airframe_length_mm"] + 5
+            d["top_mm"] += LENGTH_MIN_MM - s["airframe_length_mm"] + 5
         p = ev.fly(make_spec(team, d), e)
         headroom = MASS_LIMIT_G - EGG_MARGIN_G - s["mass_with_motor_g"]
         need = (p["apogee_ft"] - target_ft) / 1.1         # grams of ballast, roughly
@@ -413,8 +469,8 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
     #    ballast; the steadiest variants that still fit under the mass limit go on to tuning.
     top = good[:1] if fixed else good[:6]
     variants = [(s_, l_) for s_ in FIN_SHAPES for l_ in TUBE_LAYOUTS if (s_, l_) != ("swept", "standard")]
-    # the big-tube-on-the-bottom layouts first (so the two tube orders always get compared), then one change at a time, then both
-    variants.sort(key=lambda v: (TUBE_LAYOUTS[v[1]]["order"] != "coke" or v[0] != "swept", (v[1] != "standard") + (v[0] != "swept")))
+    # the first layout of each other tube order first (so every tube order gets compared), then one change at a time, then both
+    variants.sort(key=lambda v: (v[1] not in FIRST_OF_ORDER or v[0] != "swept", (v[1] != "standard") + (v[0] != "swept")))
 
     def wind_spread(d, e):
         calm = ev.fly(make_spec(team, d), e, wind_mph=0.0)["apogee_ft"]
@@ -492,11 +548,11 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
         results.append(best)
         progress(f"Best motor: {name_of(chosen['entry'])}")
 
-    # 4. more designs with the chosen motor: first the best of the tube order not yet in the results (so both
+    # 4. more designs with the chosen motor: first the best of each tube order not yet in the results (so the
     #    orders can be compared), then its next steadiest variants
     have = {r["d"]["order"] for r in results}
     opts = chosen["options"]
-    first = [next((o for o in opts if o["d"]["order"] == k), None) for k in ("big_top", "coke") if k not in have]
+    first = [next((o for o in opts if o["d"]["order"] == k), None) for k in ORDER_LABEL if k not in have]
     first = [o for o in first if o]
     opts[:] = first + [o for o in opts if o not in first]
     for o in list(opts):
@@ -513,7 +569,9 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
     kept = ranked[:keep]
     for r in best_of.values():                          # keep the best of each tube order in the list
         if r and r not in kept:
-            kept[-1] = r
+            spare = [i for i, k in enumerate(kept) if k not in best_of.values()]
+            if spare:
+                kept[spare[-1]] = r
     ranked = sorted(kept, key=lambda r: (r["expected"], -(MASS_LIMIT_G - r["static"]["mass_with_motor_g"])))
     progress(f"Done: {len(ranked)} designs from {ev.flights} OpenRocket flights in {time.time() - t0:.0f} s")
     out = []
@@ -527,12 +585,14 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
                         "stability_cal": s["stability_cal"], "length_mm": s["length_mm"], "ballast_g": d["ballast_g"], "chute_in": round(d["chute_mm"] / 25.4, 1),
                         "fin_span_mm": d["fins"]["span"], "fin_shape": FIN_SHAPES[d["shape"]]["label"], "fin_count": d["fins"]["count"],
                         "fin_thickness_mm": d["fins"]["thick"],
-                        "tube_layout": TUBE_LAYOUTS[d["layout"]]["label"], "bt80_mm": round(d["bt80_mm"], 1), "booster_mm": round(d["booster_mm"], 1),
+                        "tube_layout": TUBE_LAYOUTS[d["layout"]]["label"], "top_mm": round(d["top_mm"], 1), "booster_mm": round(d["booster_mm"], 1),
                         "waist_mm": round(d["waist_mm"], 1), "tube_order": d["order"], "tube_order_label": ORDER_LABEL[d["order"]],
-                        "booster_tube": "BT-80" if d["order"] == "coke" else "BT-70",
+                        "top_tube": "BT-70" if d["order"] == "small_top" else "BT-80",
+                        "booster_tube": "BT-70" if d["order"] == "big_top" else "BT-80",
+                        "stack": stack(r["spec"]),
                         "fin_tab": next(({"length_mm": c["tab_length_mm"], "height_mm": c["tab_height_mm"]} for c in r["spec"]["components"]
                                          if c["id"] == "fins" and c.get("tab_length_mm")), None),
-                        "rails": " + ".join(c["name"] + " on " + next(t["name"] for t in r["spec"]["components"] if t["id"] == c["parent"])
+                        "rails": " + ".join(c["name"] + " on " + next(t["name"].split(" (")[0] for t in r["spec"]["components"] if t["id"] == c["parent"])
                                             for c in r["spec"]["components"] if c["type"] == "RailButton"),
                         "wind_spread_ft": r.get("wind_spread_ft"),
                         "velocity_off_rail_fps": p["velocity_off_rail_fps"], "max_acceleration_g": p["max_acceleration_g"]},
@@ -551,12 +611,14 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
                            + [{"order": k, "label": ORDER_LABEL[k], "name": f["name"], "mass_g": f["mass_g"],
                                "failed": f"{f['why']} ({f['mass_g']:.0f} g before ballast)"}
                               for k in ORDER_LABEL for f in [failed.get((ce["key"], k))] if f and not best_of.get(k)],
-            "assumptions": [f"Two eggs of {payload['egg_g']:g} g in {payload['protector_g']:g} g protectors and a {payload['altimeter_g']:g} g altimeter",
+            "assumptions": [f"Two eggs of {payload['egg_g']:g} g in {payload['protector_g']:g} g protectors and a {payload['altimeter_g']:g} g altimeter, "
+                            "always in the top tube (lengthwise in a BT-70)",
+                            "BT-70 on top needs a 3D-printed BT-70 nose cone (about 20 g, the foam nose's shape; the 3D print tab makes it)",
                             f"Keeps {EGG_MARGIN_G:g} g under {MASS_LIMIT_G:g} g for egg weight variation",
                             f"Fins: 1/16 in balsa, sized for {STABILITY_GOAL:g} cal before ballast; tried {', '.join(v['label'].lower() for v in FIN_SHAPES.values())}",
-                            f"Tubes: tried {', '.join(v['label'].lower() for v in TUBE_LAYOUTS.values())}; BT-80 at least 12 in, rocket at least {LENGTH_MIN_MM:g} mm",
+                            f"Tubes: tried {', '.join(v['label'].lower() for v in TUBE_LAYOUTS.values())}; one BT-80 at least 12 in, rocket at least {LENGTH_MIN_MM:g} mm",
                             "Every fin has a through-the-wall tab to the motor mount, between the centering rings",
-                            f"Rail: front button on the BT-80; aft button on a BT-80 booster, or a {STANDOFF_GUIDE['mass_g']:g} g standoff rail guide (Apogee 13529) on a BT-70 booster",
+                            f"Rail: a plain 1010 button on each BT-80 and a {STANDOFF_GUIDE['mass_g']:g} g standoff rail guide (Apogee 13529) on each BT-70, so both reach the rail",
                             "Thrust scaled to the NAR-tested impulse; flight calibrated with the team's 38 flights"]}
 
 

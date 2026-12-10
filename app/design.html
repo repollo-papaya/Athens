@@ -305,6 +305,16 @@
   .cand .nums { font-size: 0.9375rem; font-weight: 600; }
   .cand .fail { color: var(--bad); font-size: 0.875rem; }
   .cand .actions { margin-top: 0.4rem; }
+  .stack { display: grid; gap: 0.35rem; margin: 0.2rem 0; max-width: 85ch; }
+  .stack-svg { width: 100%; max-width: 600px; height: auto; display: block; }
+  .stack-svg .st-plain { fill: var(--surface, #fff); stroke: var(--muted); stroke-width: 1.2; }
+  .stack-svg .st-eggs { fill: var(--act-soft, #e6ecff); stroke: var(--act, #1d4ed8); stroke-width: 1.4; }
+  .stack-svg .st-motor { fill: var(--surface, #fff); stroke: var(--fg); stroke-width: 1.4; }
+  .stack-svg .st-egg { fill: #f6e7c8; stroke: #b88a3b; stroke-width: 1; }
+  .stack-svg .st-mount { fill: var(--muted); opacity: 0.5; }
+  .stack-list { margin: 0; padding-left: 1.4rem; font-size: 0.875rem; color: var(--muted); }
+  .stack-list strong { color: var(--fg); font-weight: 600; }
+  .stack-list li.eggs strong { color: var(--act, inherit); }
   .choice { list-style: none; margin: 0.25rem 0 0; padding: 0; display: grid; gap: 0.4rem; font-size: 0.875rem; line-height: 1.45; color: var(--muted); max-width: 85ch; }
   .choice li.on { color: var(--fg); font-weight: 600; }
 
@@ -710,7 +720,7 @@
     <div class="card panel-pad">
       <h2>Design rockets automatically</h2>
       <p class="note">Athens builds rockets from the team's parts and tunes each one in OpenRocket to hit the target, in the launch conditions chosen on the Fly tab.</p>
-      <details class="more"><summary>What it tries</summary><p class="note">Parts: ARC foam nose, BT-80 with two eggs and the altimeter bay, transition, BT-70 with the motor mount and balsa fins. It tries every approved motor (or only the one you pick) and keeps one motor for all designs; fin shapes (swept, clipped delta, rectangular, elliptical, four fins) and tube lengths; then sizes the fins and tunes nose ballast, parachute and delay. Every number comes from OpenRocket with your flight calibration.</p></details>
+      <details class="more"><summary>What it tries</summary><p class="note">The eggs and the altimeter bay always go in the top tube; the motor mount, fins and parachute go in the bottom tube. It tries three tube orders: BT-80 on top over a BT-70 at the motor (ARC foam nose), BT-70 on top over a BT-80 at the motor (a 3D-printed BT-70 nose, since the foam nose only fits a BT-80), and BT-80 on top with a BT-70 waist and a BT-80 at the motor. ARC's 12 in BT-80 is always there. It tries every approved motor (or only the one you pick) and keeps one motor for all designs; fin shapes (swept, clipped delta, rectangular, elliptical, four fins) and tube lengths; then sizes the fins and tunes nose ballast, parachute and delay. Every number comes from OpenRocket with your flight calibration.</p></details>
       <div class="form auto-form">
         <label class="fld">Target apogee<span class="box"><input id="auto-target" type="number" inputmode="decimal" value="800" step="1"><span>ft</span></span>
           <span class="hint">Qualification 800 ft; Finals is 775–825 ft.</span></label>
@@ -740,7 +750,7 @@
       <h2>Best designs</h2>
       <p class="note" id="auto-summary"></p>
       <div class="cands" id="auto-list"></div>
-      <details class="more" id="auto-orders-box" open hidden><summary>Big tube on top or on the bottom</summary><ul class="choice" id="auto-orders"></ul></details>
+      <details class="more" id="auto-orders-box" open hidden><summary>Which tube on top</summary><ul class="choice" id="auto-orders"></ul></details>
       <details class="more" id="auto-choice-box" hidden><summary>How the motor was chosen</summary><ul class="choice" id="auto-choice"></ul></details>
       <details class="more"><summary>Motors screened</summary><p class="note" id="auto-screened"></p></details>
       <p class="note" id="auto-assume"></p>

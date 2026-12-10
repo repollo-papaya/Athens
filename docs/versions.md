@@ -33,6 +33,7 @@ Everything after Athens 1.0. Made for beginners, laid out for a computer first a
     - CG balance stand, with where this rocket should balance
   - On a computer, the 3D print tab shows the parts down the left and the chosen part on the right, with the 3D view and the drawing side by side.
   - **Wood tab.** On a computer, each drawing sits beside its numbers.
+  - **Auto design: three tube orders.** BT-80 on top over a BT-70 at the motor, BT-70 on top over a BT-80 at the motor (with a 3D-printed BT-70 nose cone), and BT-80 on top with a BT-70 waist and a BT-80 at the motor. The eggs and altimeter always ride in the top tube. Each design shows a side view and a top-to-bottom list of what goes in each tube.
   - **Guide tab (new).**
     - a shopping list with this rocket's sizes
     - build steps with this rocket's measurements (tube lengths, fin slot positions, ring positions, rail button positions, nose weight, CG)

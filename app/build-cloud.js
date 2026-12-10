@@ -188,12 +188,48 @@ function autoStatus(state, label, note) {
   const pill = $("auto-status"); pill.hidden = !label; pill.className = "pill " + (state || ""); pill.textContent = label || "";
   $("auto-note").textContent = note || "";
 }
+// Where everything goes: a side view (nose on the left, motor on the right) and the list top to bottom.
+const SVGNS = "http://www.w3.org/2000/svg";
+const tubeName = (dia) => Math.abs(dia - 66.04) < 3 ? "BT-80" : Math.abs(dia - 56.3) < 3 ? "BT-70" : B().len(dia);
+function stackView(m) {
+  const parts = m.stack, total = parts.reduce((a, p) => a + (p.length_mm || 0), 0) || 1;
+  const W = 600, H = 64, sx = (W - 8) / total, sy = 0.62, mid = H / 2;
+  const svg = document.createElementNS(SVGNS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("class", "stack-svg"); svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "Side view, nose on the left: " + parts.map(p => p.part).join(", "));
+  const add = (tag, at) => { const n = document.createElementNS(SVGNS, tag); for (const k in at) n.setAttribute(k, at[k]); svg.append(n); return n; };
+  let x = 4;
+  for (const p of parts) {
+    const L = (p.length_mm || 0) * sx, f = p.fore_dia_mm / 2 * sy, a = p.aft_dia_mm / 2 * sy;
+    const eggs = p.holds.some(h => /egg/i.test(h)), motor = p.holds.some(h => /motor mount/i.test(h));
+    const cls = eggs ? "eggs" : motor ? "motor" : "plain";
+    if (p.type === "NoseCone") {
+      add("path", { d: `M${x},${mid} Q${x + L * 0.15},${mid - a} ${x + L},${mid - a} L${x + L},${mid + a} Q${x + L * 0.15},${mid + a} ${x},${mid} Z`, class: "st-" + cls });
+    } else {
+      add("path", { d: `M${x},${mid - f} L${x + L},${mid - a} L${x + L},${mid + a} L${x},${mid + f} Z`, class: "st-" + cls });
+    }
+    if (eggs) for (let k = 0; k < 2; k++) add("ellipse", { cx: x + L * (0.17 + 0.25 * k), cy: mid, rx: Math.min(L * 0.11, 14), ry: Math.min(a * 0.62, 9), class: "st-egg" });
+    if (motor) add("rect", { x: x + L * 0.62, y: mid - 5, width: L * 0.38, height: 10, class: "st-mount" });
+    x += L;
+  }
+  const list = el("ol", "stack-list");
+  parts.forEach((p, i) => {
+    const where = i === 0 ? "Top" : i === parts.length - 1 ? "Bottom" : "";
+    const size = p.type === "BodyTube" ? tubeName(p.fore_dia_mm) + " tube" : p.type === "Transition" ? `${tubeName(p.fore_dia_mm)} to ${tubeName(p.aft_dia_mm)} transition` : p.part;
+    const holds = p.holds.filter(h => !/^nose ballast$/i.test(h) || m.ballast_g > 0).map(h => h.replace(/ in protector$/, ""));
+    list.append(el("li", /egg/i.test(holds.join()) ? "eggs" : "",
+      el("strong", "", `${where ? where + ": " : ""}${p.type === "NoseCone" ? p.part : size}`), ` ${B().len(p.length_mm)}`,
+      holds.length ? el("span", "", ` — ${holds.join(", ")}`) : ""));
+  });
+  return el("div", "stack", svg, list);
+}
+
 function renderAuto(r) {
   $("auto-results").hidden = false;
   const one = r.motor ? (r.motor_mode === "chosen" ? `All with the motor you picked, ${r.motor}. ` : `All with the best motor found, ${r.motor}. `) : "";
   $("auto-summary").textContent = r.message ? r.message :
     `${r.designs.length} designs that reach ${B().alt(r.target_apogee_ft)} from ${r.flights} OpenRocket flights in ${fmt(r.seconds, 0)} s. ${one}` +
-    `Fin shapes, tube lengths and which tube is bigger (BT-80 on top, or on the bottom with a BT-70 waist) were varied. Every fin has a through-the-wall tab; every rail button reaches the rail. Best first: score plus what a wind forecast off by 2½ mph would cost, then weight margin.`;
+    `Fin shapes, tube lengths and the tube order (BT-80 on top, BT-70 on top with the BT-80 at the motor, or a BT-70 waist) were varied; the eggs always ride in the top tube. Every fin has a through-the-wall tab; every rail button reaches the rail. Best first: score plus what a wind forecast off by 2½ mph would cost, then weight margin.`;
   const orders = r.tube_orders || [];
   $("auto-orders-box").hidden = !orders.length;
   $("auto-orders").replaceChildren(...orders.map(o => el("li", o.best ? "on" : "",
@@ -213,10 +249,11 @@ function renderAuto(r) {
     if (d.rank === 1) top.append(el("span", "badge-rec", "Best"));
     card.append(top);
     card.append(el("div", "nums", `${B().alt(m.apogee_ft)}, ${fmt(m.duration_s)} s, score ${fmt(m.score)}, ${fmt(m.mass_g, 0)} g, ${fmt(m.stability_cal, 2)} cal`));
+    if (m.stack) card.append(stackView(m));
     if (m.fin_shape) card.append(el("div", "idea", `${m.fin_count || 3} ${m.fin_shape.toLowerCase()} fins, ${B().len(m.fin_span_mm)} tall` +
-      (m.fin_tab ? `, ${B().len(m.fin_tab.length_mm)} × ${B().len(m.fin_tab.height_mm)} tabs` : "") + ", " +
-      (m.tube_order === "coke" ? `BT-80 payload ${B().len(m.bt80_mm)}, BT-70 waist ${B().len(m.waist_mm)}, BT-80 booster ${B().len(m.booster_mm)}`
-        : `BT-80 ${B().len(m.bt80_mm)} over BT-70 ${B().len(m.booster_mm ?? m.bt70_mm)}`)));
+      (m.fin_tab ? `, ${B().len(m.fin_tab.length_mm)} × ${B().len(m.fin_tab.height_mm)} tabs` : "") +
+      (m.stack ? "" : ", " + (m.tube_order === "coke" ? `BT-80 payload ${B().len(m.bt80_mm)}, BT-70 waist ${B().len(m.waist_mm)}, BT-80 booster ${B().len(m.booster_mm)}`
+        : `BT-80 ${B().len(m.bt80_mm)} over BT-70 ${B().len(m.booster_mm ?? m.bt70_mm)}`))));
     if (m.rails) card.append(el("div", "idea", `Rail: ${m.rails}`));
     card.append(el("div", "idea", `${fmt(m.ballast_g, 0)} g nose ballast, ${fmt(m.chute_in)} in parachute, ` + (m.fin_shape ? "" : `fins ${B().len(m.fin_span_mm)} tall, `) +
       (m.wind_spread_ft != null ? `apogee moves ${fmt(m.wind_spread_ft, 0)} ft between calm and 10 mph wind` : "wind not checked") +
