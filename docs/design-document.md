@@ -28,8 +28,12 @@ the motor, single stage, no more than 80 N-s total impulse of
 [ARC-approved motors](Rocket-Motors-Approved-for-ARC-2027.pdf). The airframe needs at
 least two body-tube diameters, one a T-80 (66 mm) tube at least 12 in long and every other
 at least 9 mm different. Recovery uses one or more parachutes with all parts tethered.
-In earlier years the score was altitude error plus 4 times duration error, lower is
-better. Confirm the 2027 formula in the official rules before hard-coding it.
+The score is altitude error in feet (rule 4.6) plus 4 times the seconds outside 37 to 40 s
+(rule 4.5), lower is better. Qualification ranks teams by the sum of their best two of up to
+three flights (rule 4.7).
+
+**Qualification deadline: April 4, 2027.** That is the date in the 2027 ARC Handbook. The
+parameters PDF and rule 4.7 say April 5; the team works to the earlier date.
 
 Proposed success measures (the team should set the final numbers):
 
@@ -373,7 +377,7 @@ The optimizer minimizes expected score under uncertainty, not the nominal score.
 that is perfect in calm air but misses by 60 ft in a gust loses to one that is slightly
 off everywhere.
 
-The score follows the formula from past years, to be confirmed against the 2027 rules:
+The score follows ARC 2027 rules 4.5 and 4.6:
 altitude error in feet plus 4 times duration error in seconds, where duration error is
 the distance outside the 37 to 40 s window. The formula is read from the season's rules
 document, not hard-coded.
@@ -566,7 +570,7 @@ Open questions for the team:
 
 - [ ] What simulation tolerance counts as "validated" (apogee and duration)?
 - [x] Which approved motors and rocket constraints apply? Answered by the 2027 parameters and the approved motor list (in `docs/`). The team's F39T is withdrawn for 2027.
-- [ ] Is the 2027 score formula still altitude error plus 4 times duration error?
+- [x] Is the 2027 score formula still altitude error plus 4 times duration error? Yes: rules 4.5 and 4.6.
 - [ ] Does the parse function run as a Cloud Function or as a worker job?
 - [ ] Who owns the VM, the Firebase project and the API key, and who sets the budget alerts?
 - [ ] What is the team's first real flight to reproduce, and what data did the altimeter record?

@@ -35,7 +35,7 @@ RANGES = {
     "temperature_f": (-40, 130),
 }
 
-# 2027 ARC values from the design doc; confirm against the official rules.
+# ARC 2027 rules 4.5 (duration) and 4.6 (altitude, qualification flights; Finals uses another target, 775-825 ft).
 DEFAULT_TARGET_APOGEE_FT = 800.0
 DURATION_WINDOW_S = (37.0, 40.0)
 
@@ -45,7 +45,8 @@ FT_PER_M = 1 / 0.3048
 
 
 def arc_score(apogee_ft: float, duration_s: float, target_apogee_ft: float) -> dict:
-    """Assumed 2027 score: |altitude error| + 4 x seconds outside the duration window."""
+    """ARC 2027 flight score, lower is better: rule 4.6, feet away from the target altitude, plus rule 4.5,
+    4 x the seconds outside the 37-40 s duration window."""
     low, high = DURATION_WINDOW_S
     duration_error = max(0.0, low - duration_s, duration_s - high)
     altitude_error = abs(apogee_ft - target_apogee_ft)
@@ -53,7 +54,7 @@ def arc_score(apogee_ft: float, duration_s: float, target_apogee_ft: float) -> d
         "total": round(altitude_error + 4.0 * duration_error, 1),
         "altitude_error_ft": round(altitude_error, 1),
         "duration_error_s": round(duration_error, 2),
-        "formula": "abs(apogee_ft - target_apogee_ft) + 4 * duration_error_s (assumed; confirm 2027 rules)",
+        "formula": "abs(apogee_ft - target_apogee_ft) + 4 * duration_error_s (ARC 2027 rules 4.5 and 4.6)",
     }
 
 

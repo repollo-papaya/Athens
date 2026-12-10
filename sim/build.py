@@ -82,6 +82,17 @@ def check_spec(spec: dict) -> list[dict]:
     return comps
 
 
+def tube_rule(tubes: list[dict]) -> dict:
+    """ARC 2027 rule 4.3: one 66 mm (T-80) section is the main tube and every OTHER tube section must be at
+    least 9 mm different from it, so a second T-80 fails. The first T-80 from the nose is the main tube.
+    Same check as RB.tubeRule in app/builder.js."""
+    diameter = lambda t: 2 * float(t["outer_radius_mm"])
+    t80 = [t for t in tubes if abs(diameter(t) - 66) <= 0.8]
+    others = [t for t in tubes if not t80 or t is not t80[0]]
+    bad = [t for t in others if abs(diameter(t) - 66) < 9]
+    return {"t80": t80, "main": t80[0] if t80 else None, "others": others, "bad": bad, "ok": bool(t80 and others and not bad)}
+
+
 def _make(J, c: dict):
     t = c["type"]
     if t == "NoseCone" and c.get("flipped"):
@@ -221,6 +232,11 @@ def build_rocket(rocket, spec: dict) -> None:
         comp.setAxialOffset(_m(c.get("axial_offset_mm") or 0))
         if c.get("finish_key") and hasattr(comp, "setFinish"):
             comp.setFinish(Finish.valueOf(c["finish_key"]))
+        if c["type"] in FIN_TYPES and c.get("material"):
+            # The name only, for the flutter estimate; the part's mass is set below, so the density does nothing.
+            Material = jpype.JClass("info.openrocket.core.material.Material")
+            old = comp.getMaterial()
+            comp.setMaterial(Material.newMaterial(old.getType(), str(c["material"])[:60], old.getDensity(), True))
         if c["type"] in FIN_TYPES and c.get("tab_height_mm"):
             comp.setTabHeight(_m(c["tab_height_mm"]))
             comp.setTabLength(_m(min(float(c.get("tab_length_mm") or 0), float(comp.getLength()) * 1000)))

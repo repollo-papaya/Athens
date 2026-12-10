@@ -565,7 +565,8 @@
 <header class="appbar">
   <div class="wrap">
     <a class="brand" href="../">Athens <span>Rocket Designer</span></a>
-    <nav class="appnav" aria-label="App"><a href="../">Home</a><a href="./">Conditions</a><a href="design.html" aria-current="page">Design</a></nav>
+    <nav class="appnav" aria-label="App"><a href="../">Home</a><a href="./">Conditions</a><a href="design.html" aria-current="page">Design</a>
+      <span class="who" id="who" role="status">Not signed in</span><button type="button" class="btn" id="sign-in" hidden>Sign in with Google</button></nav>
   </div>
 </header>
 
@@ -593,7 +594,7 @@
       <h2 id="library-title">Saved designs</h2>
       <button type="button" class="x" id="library-close" aria-label="Close saved designs">×</button>
     </div>
-    <p class="note">Everyone on the team sees these. You can change and delete the ones you saved; open a teammate's and save a copy to change it.</p>
+    <p class="note">Everyone on the team sees these. You can rename any of them, and change or delete the ones you saved; open a teammate's and save a copy to change it.</p>
     <div class="actions">
       <button type="button" class="btn" id="save-copy" disabled>Save as a new design</button>
     </div>
@@ -673,7 +674,7 @@
     <div class="card panel-pad">
       <h2>Motor and launch</h2>
       <div class="form fly-set">
-        <label class="fld fly-cond">Launch conditions<span class="box"><select id="conditions"><option value="">Loading…</option></select></span></label>
+        <label class="fld fly-cond">Launch conditions<span class="box"><select id="conditions"><option value="standard">El Paso standard day</option></select></span></label>
         <label class="fld fly-motor">Motor (ARC 2027 approved)<span class="box"><select id="motor"></select></span></label>
         <label class="fld">Ejection delay<span class="box"><select id="delay"></select></span></label>
         <label class="fld"><span><span class="fly-long">Measured l</span><span class="fly-short">L</span>iftoff weight</span><span class="box"><input id="liftoff" type="number" step="any" inputmode="decimal" placeholder="optional"><span>g</span></span>
@@ -839,6 +840,11 @@
         <label class="fld">Parachute<span class="box"><input id="fl-chute" type="number" inputmode="decimal" step="any" min="0" max="200"><span>in</span></span></label>
         <label class="fld">Nose weight<span class="box"><input id="fl-ballast" type="number" inputmode="decimal" step="any" min="0" max="400"><span>g</span></span></label>
         <label class="fld">Eggs<span class="box"><select id="fl-eggs"><option value="ok">Both unbroken</option><option value="cracked">Cracked or broken</option></select></span></label>
+        <label class="fld">Site elevation (optional)<span class="box"><input id="fl-elev" type="number" inputmode="decimal" step="any" min="-1500" max="15000" placeholder="e.g. 3740"><span>ft</span></span></label>
+        <label class="fld">Motor lot (optional)<span class="box"><input id="fl-lot" type="text" maxlength="40" placeholder="on the motor package"></span></label>
+        <label class="fld">Parachute model (optional)<span class="box"><input id="fl-chute-model" type="text" maxlength="60" placeholder="maker and model"></span></label>
+        <label class="fld">Altimeter (optional)<span class="box"><input id="fl-altimeter" type="text" maxlength="40" list="fl-altimeters" placeholder="which one flew"></span></label>
+        <datalist id="fl-altimeters"><option value="Perfectflite Pnut"><option value="Perfectflite Firefly"><option value="Jolly Logic Altimeter One"><option value="Jolly Logic Altimeter Two"></datalist>
         <label class="fld wide">Notes<span class="box"><input id="fl-notes" type="text" maxlength="200" placeholder="motor, delay, what you changed, how it flew"></span></label>
         <div class="actions wide"><button type="submit" class="btn primary" id="fl-add">Add flight</button><label class="check"><input type="checkbox" id="fl-share" checked> Share with the team</label><span class="note" id="fl-msg" role="status" aria-live="polite"></span></div>
       </form>

@@ -1,16 +1,13 @@
 // Firestore side of the builder: sign in, launch conditions, simulation requests, automatic designs and saved designs.
-import { firebaseConfig } from "../firebase-config.js";
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, collection, addDoc, getDocsFromServer, getDocFromServer, query, where, limit, orderBy, serverTimestamp, onSnapshot,
+// Signed out, none of this runs: the builder keeps working on this computer.
+import { db, watchSignIn, DENIED } from "./firebase.js";
+import { collection, addDoc, getDocsFromServer, getDocFromServer, query, where, limit, orderBy, serverTimestamp, onSnapshot,
   doc, updateDoc, deleteDoc }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const $ = (id) => document.getElementById(id);
 const STANDARD = { elevation_ft: 3740, wind_mph: 5, humidity_pct: 25, temperature_f: 70 };
 const fmt = (n, d = 1) => Number(n).toLocaleString(undefined, { maximumFractionDigits: d });
-const db = getFirestore(initializeApp(firebaseConfig));
-const auth = getAuth();
 let user = null, conditions = [], stopWatching = null, waitTimer = null;
 const B = () => window.builder;
 
@@ -24,7 +21,8 @@ const weather = () => { const c = conditions.find(x => x.id === $("conditions").
 async function loadConditions() {
   const sel = $("conditions");
   sel.replaceChildren();
-  try {
+  conditions = [];
+  if (user) try {
     const snap = await getDocsFromServer(query(collection(db, "launch_conditions"), where("uid", "==", user.uid), limit(50)));
     conditions = snap.docs.map(d => ({ id: d.id, ...d.data() }))
       .sort((a, b) => (b.created_at?.toMillis?.() ?? 0) - (a.created_at?.toMillis?.() ?? 0)).slice(0, 15);
@@ -42,6 +40,7 @@ async function loadConditions() {
 }
 
 async function simulate() {
+  if (!user) { B().openTab("fly"); setStatus("failed", "Signed out", "Sign in with Google (top right) to simulate. Weight, stability and the rules check work without it."); return; }
   const ready = B().canSimulate();
   if (!ready.ok) { B().openTab("fly"); setStatus("failed", "Not ready", ready.why); return; }
   const sig = B().specJson();
@@ -56,7 +55,7 @@ async function simulate() {
       weather: w, target_apogee_ft: 800, spec_json: sig, ...(id ? { conditions_id: id } : {}),
     });
     setStatus("", "Queued", "");
-    waitTimer = setTimeout(() => $("run-note").textContent = "Still waiting: the simulation computer (the worker) seems to be off. Ask whoever runs it to start it (python sim/worker.py); this request stays in the queue and runs as soon as it's on.", 20000);
+    waitTimer = setTimeout(() => $("run-note").textContent = "Still waiting: the simulation computer (the worker) seems to be off. Ask whoever runs it to start it (python sim/worker.py); this request stays in the queue and runs as soon as it's on.", 60000);   // the worker looks every 20 s
     stopWatching = onSnapshot(ref, (snap) => {
       const job = snap.data(); if (!job) return;
       if (job.status !== "pending") clearTimeout(waitTimer);
@@ -73,7 +72,7 @@ async function simulate() {
   } catch (err) {
     B().setCloudReady(true);
     setStatus("failed", "Not sent", err.code === "permission-denied"
-      ? "The database refused the request. Publish the latest firestore.rules (they now allow rockets built in the app)." : err.message);
+      ? DENIED : err.message);
   }
   if (!$("pane-fly").hidden || true) { /* results show on the Fly tab and in the status bar */ }
 }
@@ -92,12 +91,12 @@ const when = (ts) => ts?.toDate ? ts.toDate().toLocaleString(undefined, { month:
 function libNote(text) { $("library-list").replaceChildren(el("li", "note", text)); }
 
 async function refreshLibrary() {
-  if (!user) return;
+  if (!user) { libNote("Sign in with Google (top right) to see the team's designs. The rocket on screen is kept on this computer."); return; }
   try {
     const snap = await getDocsFromServer(query(collection(db, "designs"), orderBy("updated_at", "desc"), limit(60)));
     lib.items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
   } catch (err) {
-    libNote(err.code === "permission-denied" ? "The database refused to list designs. Publish the latest firestore.rules (they add saved designs)." : err.message);
+    libNote(err.code === "permission-denied" ? DENIED : err.message);
     return;
   }
   renderLibrary();
@@ -126,12 +125,13 @@ function renderLibrary() {
     ren.addEventListener("click", () => renameDesign(d));
     const del = el("button", "btn danger", "Delete"); del.type = "button";
     del.addEventListener("click", async () => {
-      if (!confirm(`Delete "${d.name}"${mine ? "" : " (saved by a teammate)"} for the whole team? This can't be undone.`)) return;
+      if (!confirm(`Delete "${d.name}" for the whole team? This can't be undone.`)) return;
       del.disabled = true;
       try { await deleteDoc(doc(db, "designs", d.id)); if (B().link().id === d.id) B().unlink(); refreshLibrary(); }
-      catch (err) { del.disabled = false; alert(err.code === "permission-denied" ? "The database refused. Publish the latest firestore.rules (they let everyone delete designs)." : "Could not delete it: " + err.message); }
+      catch (err) { del.disabled = false; alert(err.code === "permission-denied" ? DENIED : "Could not delete it: " + err.message); }
     });
-    acts.append(open, ren, del);
+    acts.append(open, ren);
+    if (mine) acts.append(del);   // the rules let only the account that saved a design delete it
     li.append(acts);
     return li;
   }));
@@ -144,7 +144,7 @@ async function renameDesign(d) {
     if (B().link().id === d.id) B().renameLinked(n);
     refreshLibrary();
   } catch (err) {
-    alert(err.code === "permission-denied" ? "The database refused. Publish the latest firestore.rules (they let everyone rename designs)." : "Could not rename it: " + err.message);
+    alert(err.code === "permission-denied" ? DENIED : "Could not rename it: " + err.message);
   }
 }
 function openLibrary() { $("library").hidden = false; $("library-btn").setAttribute("aria-expanded", "true"); libNote("Loading…"); refreshLibrary(); $("library").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); }
@@ -153,6 +153,7 @@ $("library-btn").addEventListener("click", () => $("library").hidden ? openLibra
 $("library-close").addEventListener("click", closeLibrary);
 
 async function saveDesign(asNew) {
+  if (!user) { alert("Sign in with Google (top right) to save to the team's designs."); return; }
   const b = B(), link = b.link();
   if (asNew && link.id) b.rename((b.rocketName() + " (copy)").slice(0, 60));
   const data = b.forSave();
@@ -169,7 +170,7 @@ async function saveDesign(asNew) {
     }
     if (!$("library").hidden) refreshLibrary();
   } catch (err) {
-    alert(err.code === "permission-denied" ? "The database refused to save. Publish the latest firestore.rules (they add saved designs)." : "Could not save: " + err.message);
+    alert(err.code === "permission-denied" ? DENIED : "Could not save: " + err.message);
   } finally { $("save").textContent = "Save"; $("save").disabled = false; }
 }
 $("save").addEventListener("click", () => saveDesign(false));
@@ -181,23 +182,25 @@ function autoStatus(state, label, note) {
   const pill = $("auto-status"); pill.hidden = !label; pill.className = "pill " + (state || ""); pill.textContent = label || "";
   $("auto-note").textContent = note || "";
 }
+const ROBUST = "robust score (single flight + wind penalty)";
+const robustOf = x => x.robust_score ?? x.expected_score;   // runs saved before the rename have expected_score
 function renderAuto(r) {
   $("auto-results").hidden = false;
   const one = r.motor ? (r.motor_mode === "chosen" ? `All with the motor you picked, ${r.motor}. ` : `All with the best motor found, ${r.motor}. `) : "";
   $("auto-summary").textContent = r.message ? r.message :
     `${r.designs.length} designs that reach ${B().alt(r.target_apogee_ft)} from ${r.flights} OpenRocket flights in ${fmt(r.seconds, 0)} s. ${one}` +
-    `Fin shapes, tube lengths and which tube is bigger (BT-80 on top, or on the bottom with a BT-70 waist) were varied. Every fin has a through-the-wall tab; every rail button reaches the rail. Best first: score plus what a wind forecast off by 2½ mph would cost, then weight margin.`;
+    `Fin shapes and tube lengths were varied, always with one BT-80 section (rule 4.3). Every fin has a through-the-wall tab; every rail button reaches the rail. Best first by ${ROBUST}: the score of one flight plus what a wind forecast off by 2½ mph would cost, then weight margin.`;
   const orders = r.tube_orders || [];
-  $("auto-orders-box").hidden = !orders.length;
+  $("auto-orders-box").hidden = orders.length < 2;   // one tube order: nothing to compare
   $("auto-orders").replaceChildren(...orders.map(o => el("li", o.best ? "on" : "",
     el("strong", "", `${o.best ? "✓ " : ""}${o.label}`), el("br"),
     o.failed ? `Didn't work with this motor: ${o.failed}.` :
-      `Best: score ${fmt(o.score)} (expected ${fmt(o.expected_score)}), ${B().alt(o.apogee_ft)}, ${fmt(o.mass_g, 0)} g, ${fmt(o.stability_cal, 2)} cal, ` +
+      `Best: score ${fmt(o.score)} (${ROBUST} ${fmt(robustOf(o))}), ${B().alt(o.apogee_ft)}, ${fmt(o.mass_g, 0)} g, ${fmt(o.stability_cal, 2)} cal, ` +
       (o.wind_spread_ft != null ? `${fmt(o.wind_spread_ft, 0)} ft wind spread` : "wind not checked"))));
   const choice = r.motor_choice || [];
   $("auto-choice-box").hidden = !choice.length;
   $("auto-choice").replaceChildren(...choice.map(c => el("li", c.chosen ? "on" : "",
-    `${c.chosen ? "✓ " : ""}${c.motor}: expected score ${fmt(c.expected_score)}, ${B().alt(c.apogee_ft)}, ${fmt(c.mass_g, 0)} g, ` +
+    `${c.chosen ? "✓ " : ""}${c.motor}: ${ROBUST} ${fmt(robustOf(c))}, ${B().alt(c.apogee_ft)}, ${fmt(c.mass_g, 0)} g, ` +
     (c.wind_spread_ft != null ? `${fmt(c.wind_spread_ft, 0)} ft wind spread` : "wind not checked"))));
   $("auto-list").replaceChildren(...r.designs.map(d => {
     const m = d.metrics;
@@ -247,7 +250,7 @@ async function startAuto() {
     });
     autoStatus("", "Queued", "Waiting for the simulation worker…");
     let started = false;
-    const slow = setTimeout(() => { if (!started) autoStatus("", "Queued", "Still waiting: the simulation computer (the worker) seems to be off. Ask whoever runs it to start it (python sim/worker.py); this run stays in the queue and starts as soon as it's on."); }, 25000);
+    const slow = setTimeout(() => { if (!started) autoStatus("", "Queued", "Still waiting: the simulation computer (the worker) seems to be off. Ask whoever runs it to start it (python sim/worker.py); this run stays in the queue and starts as soon as it's on."); }, 60000);
     autoWatch = onSnapshot(ref, (snap) => {
       const job = snap.data(); if (!job) return;
       if (job.status !== "pending") { started = true; clearTimeout(slow); }
@@ -257,7 +260,7 @@ async function startAuto() {
     }, (err) => { autoStatus("failed", "Error", err.message); $("auto-start").disabled = false; });
   } catch (err) {
     $("auto-start").disabled = false;
-    autoStatus("failed", "Not sent", err.code === "permission-denied" ? "The database refused the request. Publish the latest firestore.rules (they add automatic design runs)." : err.message);
+    autoStatus("failed", "Not sent", err.code === "permission-denied" ? DENIED : err.message);
   }
 }
 $("auto-start").addEventListener("click", startAuto);
@@ -284,7 +287,8 @@ $("auto-motor").addEventListener("change", fillAutoMotors);
 
 // ----- Team launch log (collection "flights"; the whole team can see them) -----
 const FLIGHT_KEYS = ["date", "apogee_ft", "time_s", "mass_g", "wind_mph", "temp_f", "eggs", "notes", "rocket", "length_in", "motor", "delay_s",
-  "chute_in", "ballast_g", "predicted_ft", "predicted_s", "predicted_ta"];
+  "chute_in", "ballast_g", "predicted_ft", "predicted_s", "predicted_ta",
+  "site_elevation_ft", "motor_lot", "chute_model", "altimeter"];
 window.athensCloud = {
   ready: () => !!user,
   async shareFlight(f) {
@@ -301,15 +305,26 @@ window.athensCloud = {
 };
 
 function ready() {
-  onAuthStateChanged(auth, async (u) => {
-    if (!u) return;
-    user = u;
-    await loadConditions();
-    B().setCloudReady(true);
-    $("save").disabled = false; $("save-copy").disabled = false; $("auto-start").disabled = false;
-    fillAutoMotors();
-    dispatchEvent(new CustomEvent("cloud-ready"));
+  fillAutoMotors();
+  watchSignIn({
+    button: $("sign-in"), who: $("who"),
+    onError: (text) => { $("who").textContent = text; },
+    async onChange(u) {
+      user = u;
+      if (!u) {   // signed out: stop listening to the database, keep the builder going
+        if (stopWatching) { stopWatching(); stopWatching = null; }
+        if (autoWatch) { autoWatch(); autoWatch = null; }
+        clearTimeout(waitTimer);
+        setStatus("", "", "Sign in with Google (top right) to simulate. Weight, stability and the rules check work without it.");
+        autoStatus("", "", "Sign in with Google (top right) to start a run.");
+      } else { setStatus("", "", ""); autoStatus("", "", ""); }
+      for (const id of ["save", "save-copy", "auto-start"]) $(id).disabled = !u;
+      B().setCloudReady(!!u);
+      await loadConditions();
+      if (user !== u) return;   // signed out again while loading
+      if (!$("library").hidden) refreshLibrary();
+      dispatchEvent(new CustomEvent(u ? "cloud-ready" : "cloud-signed-out"));
+    },
   });
-  signInAnonymously(auth).catch((err) => setStatus("failed", "Offline", "Could not sign in: " + (err.code || err.message)));
 }
 if (window.builder) ready(); else addEventListener("builder-ready", ready, { once: true });

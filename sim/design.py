@@ -4,7 +4,8 @@ Reads an .ork (or, later, a rocket the builder assembles) and writes JSON with:
 every component's type, absolute position, length, radii, shape, mass and fin
 outline; overall length, diameter, mass with and without motor; CG, CP and
 stability the way OpenRocket's side view reports them (CP at Mach 0.3, worst
-case over roll); the motor; and, optionally, a calibrated flight prediction.
+case over roll); an estimate of the speed at which the fins start to flutter; the motor; and,
+optionally, a calibrated flight prediction.
 
     python sim/design.py rockets/ederance.ork --out designs/ederance.json
     python sim/design.py rockets/ederance.ork --flight-elevation-ft 3740 ...
@@ -32,6 +33,64 @@ MOVABLE = {"MassComponent", "Parachute", "Streamer", "ShockCord"}
 # Components that sit inside the airframe (drawn dashed / internal in the side view).
 INTERNAL = {"InnerTube", "TubeCoupler", "CenteringRing", "Bulkhead", "EngineBlock", "MassComponent",
             "Parachute", "Streamer", "ShockCord"}
+
+
+# Shear modulus of fin materials, psi. Source for both: J. Bennett, "Fin Flutter", Apogee Peak of Flight
+# newsletter 615 (December 2023), https://www.apogeerockets.com/education/downloads/Newsletter615.pdf
+# Balsa varies a lot from sheet to sheet, so treat the result as an estimate.
+BALSA_SHEAR_MODULUS_PSI = 33_359.0             # 230 MPa
+BIRCH_PLYWOOD_SHEAR_MODULUS_PSI = 89_000.0     # 614 MPa, aircraft birch plywood
+# Stiffer than balsa, but no checked value here: estimated as if balsa, which gives a speed that is too low (cautious).
+STIFFER_THAN_BALSA = ("basswood", "spruce", "pine", "plywood", "fiberglass", "carbon")
+FLUTTER_WARN_FRACTION = 0.8                    # warn when the rocket goes faster than this share of flutter speed (the app uses the same)
+
+
+def shear_modulus(material: str) -> tuple[float, str] | None:
+    """(shear modulus in psi, the material it belongs to), or None when there is nothing to base it on (foam, card, plastics)."""
+    m = (material or "").lower()
+    if "balsa" in m:
+        return BALSA_SHEAR_MODULUS_PSI, "balsa"
+    if "birch" in m:
+        return BIRCH_PLYWOOD_SHEAR_MODULUS_PSI, "birch plywood"
+    if any(k in m for k in STIFFER_THAN_BALSA):
+        return BALSA_SHEAR_MODULUS_PSI, "balsa"
+    return None
+
+
+def flutter_velocity_fps(root_mm: float, span_mm: float, area_mm2: float, thickness_mm: float, shear_psi: float,
+                         elevation_ft: float = 0.0, temperature_f: float = 59.0) -> float:
+    """Fin flutter speed, NACA TN 4197 (D. J. Martin, 1958) equation 18, https://ntrs.nasa.gov/citations/19930085030
+
+        (Vf / a)^2 = G / ( 39.3 A^3 / ((t/c)^3 (A + 2)) * (taper + 1) / 2 * p / p0 )
+
+    A = span^2 / area of one fin, t/c = thickness / root chord, taper = tip / root chord, a = speed of
+    sound, p = air pressure. A fin that is not a trapezoid counts as the trapezoid with its root, span and area.
+    """
+    aspect = span_mm ** 2 / area_mm2
+    taper = max(0.0, 2 * area_mm2 / span_mm - root_mm) / root_mm
+    pressure_ratio = (1 - 6.8756e-6 * elevation_ft) ** 5.2559        # standard atmosphere
+    sound_fps = 49.03 * math.sqrt(459.67 + temperature_f)
+    load = 39.3 * aspect ** 3 / ((thickness_mm / root_mm) ** 3 * (aspect + 2)) * (taper + 1) / 2 * pressure_ratio
+    return sound_fps * math.sqrt(shear_psi / load)
+
+
+def fin_flutter(components: list[dict], conditions: dict | None = None) -> dict | None:
+    """The fin set that flutters first: its speed and what the estimate is based on. None if it can't be estimated."""
+    w = conditions or {}
+    found = []
+    for c in components:
+        if not c["type"].endswith("FinSet") or not c.get("points_mm"):
+            continue
+        g = shear_modulus(c.get("material", ""))
+        pts = c["points_mm"]
+        area = abs(sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(pts, pts[1:] + pts[:1]))) / 2
+        if g is None or min(area, c["span_mm"], c["root_chord_mm"], c["thickness_mm"]) <= 0:
+            continue
+        v = flutter_velocity_fps(c["root_chord_mm"], c["span_mm"], area, c["thickness_mm"], g[0],
+                                 float(w.get("elevation_ft", 0.0)), float(w.get("temperature_f", 59.0)))
+        found.append({"velocity_fps": round(v, 1), "fins": c["name"], "material": c["material"],
+                      "shear_modulus_psi": g[0], "shear_modulus_of": g[1], "method": "NACA TN 4197 eq. 18"})
+    return min(found, key=lambda f: f["velocity_fps"]) if found else None
 
 
 def _mm(metres) -> float:
@@ -285,6 +344,7 @@ def export(orl, doc, *, flight: dict | None = None, source: str = "") -> dict:
             "stability_cal": round(margin / ref_diameter_mm, 2),
             "stability_pct": round(margin / airframe_mm * 100, 1),
             "airframe_length_mm": round(airframe_mm, 2),
+            "fin_flutter": fin_flutter(components, (flight or {}).get("conditions")),
         },
         "motors": motors,
         "aero": aero,

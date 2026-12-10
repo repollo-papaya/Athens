@@ -586,7 +586,17 @@
   }
   const canFlip = (c) => ["NoseCone", "Transition", "TrapezoidFinSet", "FreeformFinSet"].includes(c.type);
 
-  const api = { flip, canFlip, preview, analyze, importDesign, estimateMass, geometry, innerRadiusOf, MATERIALS, CLOTH, DEFAULT_MATERIAL,
+  // ARC 2027 rule 4.3: one 66 mm (T-80) tube section is the main one, and every OTHER tube section must be at
+  // least 9 mm different from it, so a second T-80 fails. The first T-80 from the nose is the main tube.
+  // Same check as tube_rule() in sim/build.py.
+  function tubeRule(tubes) {
+    const t80 = tubes.filter(t => Math.abs(2 * t.outer_radius_mm - 66) <= 0.8);
+    const main = t80[0] || null, others = tubes.filter(t => t !== main);
+    const bad = others.filter(t => Math.abs(2 * t.outer_radius_mm - 66) < 9);
+    return { t80, main, others, bad, ok: !!main && others.length > 0 && !bad.length };
+  }
+
+  const api = { tubeRule, flip, canFlip, preview, analyze, importDesign, estimateMass, geometry, innerRadiusOf, MATERIALS, CLOTH, DEFAULT_MATERIAL,
                 profileRadius, finGeometry, finShape, finAero, bodyAero, trapezoid, finPoints, tabSpot, rootOf, NOSE_BALLAST_FRACTION };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.RocketBuilder = api;

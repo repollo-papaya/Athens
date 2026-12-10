@@ -11,8 +11,8 @@ How it searches
   1. Screen: every approved motor flies once in a baseline rocket; motors that can't reach the
      target, or would need the rocket to go over the mass limit, are dropped.
   2. Shape: for the most promising motors, every fin shape (swept, clipped delta, rectangular,
-     elliptical, four fins) and tube layout is tried: big tube on top (short, standard and long BT-80
-     and BT-70) and big tube on the bottom (BT-80 payload, BT-70 waist, BT-80 booster).
+     elliptical, four fins) and tube layout is tried: short, standard and long BT-80 over BT-70.
+     (Layouts with a second BT-80 at the bottom break rule 4.3 and are off: ALLOW_SECOND_T80.)
      Every fin has a through-the-wall tab between the centering rings; the rail buttons all reach the
      rail (a standoff rail guide on a BT-70 booster).
      Each variant's fins are sized for the same stability, it flies in calm air and in 10 mph wind,
@@ -20,9 +20,10 @@ How it searches
   3. Motor: each finalist motor's steadiest variant is tuned (nose ballast sets apogee, parachute
      size sets duration, the ejection delay is the available one nearest the optimum; a few
      OpenRocket flights per design, secant steps) and checked in wind; the motor with the best
-     expected score is kept. With a chosen motor, this step is skipped.
-  4. More designs with that motor from its next steadiest variants, then rank: ARC score plus a quarter of how much apogee moves between 0 and 10 mph of wind (what a
-     forecast off by 2.5 mph would cost), then mass margin under the limit.
+     robust score is kept. With a chosen motor, this step is skipped.
+  4. More designs with that motor from its next steadiest variants, then rank by "robust score (single flight +
+     wind penalty)": the ARC score of one flight plus a quarter of how much apogee moves between 0 and
+     10 mph of wind (what a forecast off by 2.5 mph would cost); then mass margin under the limit.
 
     python sim/autodesign.py                      # El Paso standard day, 800 ft, about 4 minutes
     python sim/autodesign.py --target-ft 775 --budget-s 120 --json out.json
@@ -45,7 +46,7 @@ MOTOR_MENU = ROOT / "data" / "motor_menu.json"
 TEAM_DESIGN = ROOT / "designs" / "ederance-29mm.json"
 
 MASS_LIMIT_G = 650.0
-EGG_MARGIN_G = 16.0          # two large eggs can weigh 16 g more than average
+EGG_MARGIN_G = 8.0           # rule 4.4: eggs are 55-63 g each, so two are at most 2 x (63 - 59) = 8 g over a 59 g average
 LENGTH_MIN_MM = 650.0
 T80_MIN_MM = 304.8           # 12 in
 DURATION_WINDOW = (37.0, 40.0)
@@ -72,15 +73,23 @@ FIN_SHAPES = {
 # Tube layouts. "big_top": nose, BT-80 payload, BT-80 to BT-70 transition, BT-70 booster (the team's rocket).
 # "coke": the same nose and BT-80 payload, then 80 to 70, a BT-70 waist, 70 to 80 and a BT-80 booster, so the
 # bottom tube is the big one. Eggs stay in the BT-80 payload in both (their protectors don't fit a BT-70).
+# ARC 2027 rule 4.3: every tube section other than the main 66 mm one must be at least 9 mm different from it. The
+# "coke" layouts have two 66 mm sections, so they are illegal and left out unless this is turned on.
+ALLOW_SECOND_T80 = False
 TUBE_LAYOUTS = {
     "standard":     {"label": "Standard tubes", "order": "big_top", "bt80_mm": 330.0, "booster_extra_mm": 0.0},
     "short":        {"label": "Short payload tube", "order": "big_top", "bt80_mm": 310.0, "booster_extra_mm": 0.0},
     "long_payload": {"label": "Long payload tube", "order": "big_top", "bt80_mm": 400.0, "booster_extra_mm": 0.0},
     "long_booster": {"label": "Long booster tube", "order": "big_top", "bt80_mm": 330.0, "booster_extra_mm": 80.0},
+}
+SECOND_T80_LAYOUTS = {
     "coke_short":   {"label": "BT-80 bottom, short BT-70 waist", "order": "coke", "bt80_mm": 310.0, "waist_mm": 60.0, "booster_extra_mm": 0.0},
     "coke_long":    {"label": "BT-80 bottom, long BT-70 waist", "order": "coke", "bt80_mm": 330.0, "waist_mm": 150.0, "booster_extra_mm": 0.0},
 }
-ORDER_LABEL = {"big_top": "Big tube on top: BT-80 over BT-70", "coke": "Big tube on the bottom: BT-80, BT-70 waist, BT-80 booster"}
+ORDER_LABEL = {"big_top": "Big tube on top: BT-80 over BT-70"}
+if ALLOW_SECOND_T80:
+    TUBE_LAYOUTS |= SECOND_T80_LAYOUTS
+    ORDER_LABEL["coke"] = "Big tube on the bottom: BT-80, BT-70 waist, BT-80 booster"
 STANDOFF_MM = BT80[0] - BT70[0]     # Apogee 13529 conformal standoff rail guide: on a BT-70 it reaches the rail like a button on BT-80
 STANDOFF_GUIDE = {"type": "RailButton", "name": "Standoff rail guide (Apogee 13529)", "outer_diameter_mm": 9.7, "inner_diameter_mm": 8.0,
                   "height_mm": round(9.7 + STANDOFF_MM, 2), "base_height_mm": round(2 + STANDOFF_MM, 2), "flange_height_mm": 2.0, "screw_height_mm": 0.0,
@@ -255,9 +264,9 @@ class Evaluator:
 
     def fly(self, spec, entry, wind_mph=None) -> dict:
         from build import TEMPLATE
-        from openrocket import Launch
+        from dataclasses import replace
         from simulate import run_with
-        launch = self.launch if wind_mph is None else Launch(self.launch.elevation_ft, wind_mph, self.launch.humidity_pct, self.launch.temperature_f)
+        launch = self.launch if wind_mph is None else replace(self.launch, wind_mph=wind_mph)
         r = run_with(self.orl, TEMPLATE, launch, calibration=self.cal, target_apogee_ft=self.target, doc=self._doc(spec, entry),
                      listeners=[self.motor(entry)[1]])
         self.flights += 1
@@ -294,8 +303,8 @@ def variant_label(d):
     return f"{FIN_SHAPES[d['shape']]['label']} fins, {TUBE_LAYOUTS[d['layout']]['label'].lower()}"
 
 
-def size_airframe(ev, team, d):
-    """Shortest legal airframe, then the smallest fins that give STABILITY_GOAL with no ballast."""
+def size_airframe(ev, team, d, stability_goal=STABILITY_GOAL):
+    """Shortest legal airframe, then the smallest fins that give stability_goal (calibers) with no ballast."""
     d = json.loads(json.dumps(d))
     s = ev.static(make_spec(team, d), d["motor"])
     if s["airframe_length_mm"] < LENGTH_MIN_MM:
@@ -305,7 +314,7 @@ def size_airframe(ev, team, d):
         mid = (lo + hi) / 2
         d["fins"]["span"] = round(mid, 1)
         s = ev.static(make_spec(team, d), d["motor"])
-        if s["stability_cal"] >= STABILITY_GOAL:
+        if s["stability_cal"] >= stability_goal:
             hi = mid
         else:
             lo = mid
@@ -314,25 +323,32 @@ def size_airframe(ev, team, d):
 
 
 def tune(ev, team, d, max_flights=7):
-    """Nose ballast for apogee, parachute for duration, delay nearest the optimum."""
+    """Nose ballast for apogee, parachute for duration, delay nearest the optimum.
+
+    Returns (design, its own flight, None), or a reason in the third place when the design can't be used.
+    """
     d = json.loads(json.dumps(d))
     T = ev.target
     s = ev.static(make_spec(team, d), d["motor"])
     headroom = MASS_LIMIT_G - EGG_MARGIN_G - s["mass_with_motor_g"]
     slope = -1.1                                       # ft per gram, refined from the flights
     last = None
+
+    def check(d, p):
+        """(apogee error, short with no ballast left to take out, duration inside the window, best available delay)"""
+        err = p["apogee_ft"] - T
+        return (err, err < -3 and d["ballast_g"] <= 0.5, DURATION_WINDOW[0] + 0.3 <= p["duration_s"] <= DURATION_WINDOW[1] - 0.3,
+                nearest_delay(d["motor"], p["optimum_delay_s"]))
+
     for i in range(max_flights):
         p = ev.fly(make_spec(team, d), d["motor"])
         if last is not None and abs(d["ballast_g"] - last[0]) > 0.5:
             slope = min(-0.2, (p["apogee_ft"] - last[1]) / (d["ballast_g"] - last[0]))
         last = (d["ballast_g"], p["apogee_ft"])
-        err = p["apogee_ft"] - T
-        weak = err < -3 and d["ballast_g"] <= 0.5          # short with no ballast: nothing left to take out
+        err, weak, dur_ok, new_delay = check(d, p)
         if weak and err < -WEAK_MARGIN_FT:
             return d, p, f"too weak: {p['apogee_ft']:.0f} ft with no ballast"
         descent = p["duration_s"] - p["time_to_apogee_s"]
-        dur_ok = DURATION_WINDOW[0] + 0.3 <= p["duration_s"] <= DURATION_WINDOW[1] - 0.3
-        new_delay = nearest_delay(d["motor"], p["optimum_delay_s"])
         if (abs(err) <= 4 or weak) and dur_ok and new_delay == d["delay_s"]:
             return d, p, None
         want = 0.0 if weak else d["ballast_g"] - err / slope
@@ -344,11 +360,40 @@ def tune(ev, team, d, max_flights=7):
             goal = DURATION_GOAL - p["time_to_apogee_s"]
             d["chute_mm"] = r1(min(1500, max(200, d["chute_mm"] * goal / descent)))   # descent time grows with canopy diameter
         d["delay_s"] = new_delay
-    return d, p, None
+    # Out of flights, and the loop changed the design after its last one: fly what is being returned.
+    p = ev.fly(make_spec(team, d), d["motor"])
+    err, weak, dur_ok, new_delay = check(d, p)
+    if (abs(err) <= 4 or (weak and err >= -WEAK_MARGIN_FT)) and dur_ok and new_delay == d["delay_s"]:
+        return d, p, None
+    return d, p, (f"did not converge in {max_flights + 1} flights: {p['apogee_ft']:.0f} ft, {p['duration_s']:.1f} s, "
+                  f"{d['delay_s']:g} s delay (best is {p['optimum_delay_s']:.1f} s)")
 
 
-def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=None, progress=print, keep=5, motor_key=None):
-    """Search; returns ranked designs (best first), all with ONE motor: motor_key, or the best one found."""
+def keep_best(ranked, best_of, keep):
+    """The first `keep` of ranked (best first), making room for the best of every tube order.
+
+    A missing order takes the place of the worst design that is not itself the best of an order, so two
+    missing orders never overwrite each other. With fewer places than orders, the list grows to fit them.
+    """
+    must = [r for r in best_of.values() if r]
+    kept = ranked[:keep]
+    for r in must:
+        if any(r is k for k in kept):
+            continue
+        spare = next((i for i in range(len(kept) - 1, -1, -1) if not any(kept[i] is m for m in must)), None)
+        if spare is None:
+            kept.append(r)
+        else:
+            kept[spare] = r
+    return kept
+
+
+def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=None, progress=print, keep=5, motor_key=None,
+        stability_goal=STABILITY_GOAL):
+    """Search; returns ranked designs (best first), all with ONE motor: motor_key, or the best one found.
+
+    stability_goal: the fins are sized for this many calibers at rest, with no ballast.
+    """
     team = json.loads(TEAM_DESIGN.read_text())
     menu = json.loads(MOTOR_MENU.read_text())["motors"]
     payload = payload or {"egg_g": 59.0, "protector_g": 15.0, "altimeter_g": 7.0}
@@ -404,7 +449,7 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
         if left() < budget_s * 0.45 and any("sized" in y for y in good):
             good = [y for y in good if "sized" in y]
             break
-        x["d"], x["static"] = size_airframe(ev, team, x["d"])
+        x["d"], x["static"] = size_airframe(ev, team, x["d"], stability_goal)
         x["headroom_g"] = MASS_LIMIT_G - EGG_MARGIN_G - x["static"]["mass_with_motor_g"]
         x["sized"] = True
 
@@ -413,7 +458,7 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
     #    ballast; the steadiest variants that still fit under the mass limit go on to tuning.
     top = good[:1] if fixed else good[:6]
     variants = [(s_, l_) for s_ in FIN_SHAPES for l_ in TUBE_LAYOUTS if (s_, l_) != ("swept", "standard")]
-    # the big-tube-on-the-bottom layouts first (so the two tube orders always get compared), then one change at a time, then both
+    # any big-tube-on-the-bottom layouts first (so the two tube orders always get compared), then one change at a time, then both
     variants.sort(key=lambda v: (TUBE_LAYOUTS[v[1]]["order"] != "coke" or v[0] != "swept", (v[1] != "standard") + (v[0] != "swept")))
 
     def wind_spread(d, e):
@@ -432,7 +477,7 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
             if left() < budget_s * stop_shape:
                 break
             e = x["entry"]
-            d, s = size_airframe(ev, team, base_choices(e, payload, *v))
+            d, s = size_airframe(ev, team, base_choices(e, payload, *v), stability_goal)
             headroom = MASS_LIMIT_G - EGG_MARGIN_G - s["mass_with_motor_g"]
             calm, spread = wind_spread(d, e)
             tried += 1
@@ -447,8 +492,8 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
     for x in top:
         x["options"].sort(key=lambda o: (round(o["spread"]), -o["headroom"]))   # steadiest in wind first, then lightest
 
-    def expected(r):
-        """Score plus what a forecast off by 2.5 mph would cost (a quarter of the 0-10 mph apogee spread)."""
+    def robust(r):
+        """Robust score (single flight + wind penalty), not an average over launch days: the score plus what a forecast off by 2.5 mph would cost (a quarter of the 0-10 mph apogee spread)."""
         spread = r.get("wind_spread_ft")
         return r["predicted"]["score"] + WIND_WEIGHT * (40.0 if spread is None else spread)
 
@@ -468,10 +513,10 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
             hi = ev.fly(spec, e, wind_mph=10.0)["apogee_ft"]
             lo = ev.fly(spec, e, wind_mph=0.0)["apogee_ft"]
             r["wind_spread_ft"] = round(abs(hi - lo), 1)
-        r["expected"] = round(expected(r), 1)
+        r["robust"] = round(robust(r), 1)
         return r
 
-    # 3. pick the motor: tune each finalist's steadiest variant, keep the motor with the best expected score
+    # 3. pick the motor: tune each finalist's steadiest variant, keep the motor with the best robust score
     results, finalists = [], []
     if fixed:
         chosen = top[0]
@@ -488,7 +533,7 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
                     break
         if not finalists:
             raise RuntimeError("no motor could be tuned to the target; try a longer search")
-        chosen, best = min(finalists, key=lambda t: (t[1]["expected"], -(MASS_LIMIT_G - t[1]["static"]["mass_with_motor_g"])))
+        chosen, best = min(finalists, key=lambda t: (t[1]["robust"], -(MASS_LIMIT_G - t[1]["static"]["mass_with_motor_g"])))
         results.append(best)
         progress(f"Best motor: {name_of(chosen['entry'])}")
 
@@ -496,7 +541,7 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
     #    orders can be compared), then its next steadiest variants
     have = {r["d"]["order"] for r in results}
     opts = chosen["options"]
-    first = [next((o for o in opts if o["d"]["order"] == k), None) for k in ("big_top", "coke") if k not in have]
+    first = [next((o for o in opts if o["d"]["order"] == k), None) for k in ORDER_LABEL if k not in have]
     first = [o for o in first if o]
     opts[:] = first + [o for o in opts if o not in first]
     for o in list(opts):
@@ -508,13 +553,10 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
     if not results:
         raise RuntimeError(f"{name_of(chosen['entry'])} couldn't be tuned to the target; try a longer search")
 
-    ranked = sorted(results, key=lambda r: (r["expected"], -(MASS_LIMIT_G - r["static"]["mass_with_motor_g"])))
+    ranked = sorted(results, key=lambda r: (r["robust"], -(MASS_LIMIT_G - r["static"]["mass_with_motor_g"])))
     best_of = {k: next((r for r in ranked if r["d"]["order"] == k), None) for k in ORDER_LABEL}
-    kept = ranked[:keep]
-    for r in best_of.values():                          # keep the best of each tube order in the list
-        if r and r not in kept:
-            kept[-1] = r
-    ranked = sorted(kept, key=lambda r: (r["expected"], -(MASS_LIMIT_G - r["static"]["mass_with_motor_g"])))
+    kept = keep_best(ranked, best_of, keep)
+    ranked = sorted(kept, key=lambda r: (r["robust"], -(MASS_LIMIT_G - r["static"]["mass_with_motor_g"])))
     progress(f"Done: {len(ranked)} designs from {ev.flights} OpenRocket flights in {time.time() - t0:.0f} s")
     out = []
     for i, r in enumerate(ranked):
@@ -523,7 +565,7 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
             "rank": i + 1, "name": r["name"], "motor_key": e["key"], "motor": f"{e['manufacturer']} {e['designation']}-{d['delay_s']:g}",
             "reloadable": bool(e.get("reloadable")),
             "spec_json": json.dumps(r["spec"]),
-            "metrics": {"apogee_ft": p["apogee_ft"], "duration_s": p["duration_s"], "score": p["score"], "expected_score": r["expected"], "mass_g": s["mass_with_motor_g"],
+            "metrics": {"apogee_ft": p["apogee_ft"], "duration_s": p["duration_s"], "score": p["score"], "robust_score": r["robust"], "mass_g": s["mass_with_motor_g"],
                         "stability_cal": s["stability_cal"], "length_mm": s["length_mm"], "ballast_g": d["ballast_g"], "chute_in": round(d["chute_mm"] / 25.4, 1),
                         "fin_span_mm": d["fins"]["span"], "fin_shape": FIN_SHAPES[d["shape"]]["label"], "fin_count": d["fins"]["count"],
                         "fin_thickness_mm": d["fins"]["thick"],
@@ -539,12 +581,13 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
         })
     ce = chosen["entry"]
     return {"target_apogee_ft": target_ft, "flights": ev.flights, "seconds": round(time.time() - t0, 1), "designs": out,
+            "robust_score_is": "robust score (single flight + wind penalty)",
             "motor": name_of(ce), "motor_key": ce["key"], "motor_mode": "chosen" if fixed else "best",
-            "motor_choice": [{"motor": name_of(x["entry"]), "expected_score": r["expected"], "apogee_ft": r["predicted"]["apogee_ft"],
+            "motor_choice": [{"motor": name_of(x["entry"]), "robust_score": r["robust"], "apogee_ft": r["predicted"]["apogee_ft"],
                               "mass_g": r["static"]["mass_with_motor_g"], "wind_spread_ft": r.get("wind_spread_ft"), "chosen": x is chosen}
-                             for x, r in sorted(finalists, key=lambda t: t[1]["expected"])],
+                             for x, r in sorted(finalists, key=lambda t: t[1]["robust"])],
             "screened": screened_out,
-            "tube_orders": [{"order": k, "label": ORDER_LABEL[k], "name": r["name"], "expected_score": r["expected"], "score": r["predicted"]["score"],
+            "tube_orders": [{"order": k, "label": ORDER_LABEL[k], "name": r["name"], "robust_score": r["robust"], "score": r["predicted"]["score"],
                              "apogee_ft": r["predicted"]["apogee_ft"], "mass_g": r["static"]["mass_with_motor_g"], "wind_spread_ft": r.get("wind_spread_ft"),
                              "stability_cal": r["static"]["stability_cal"], "best": r is ranked[0]}
                             for k, r in best_of.items() if r]
@@ -553,10 +596,10 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
                               for k in ORDER_LABEL for f in [failed.get((ce["key"], k))] if f and not best_of.get(k)],
             "assumptions": [f"Two eggs of {payload['egg_g']:g} g in {payload['protector_g']:g} g protectors and a {payload['altimeter_g']:g} g altimeter",
                             f"Keeps {EGG_MARGIN_G:g} g under {MASS_LIMIT_G:g} g for egg weight variation",
-                            f"Fins: 1/16 in balsa, sized for {STABILITY_GOAL:g} cal before ballast; tried {', '.join(v['label'].lower() for v in FIN_SHAPES.values())}",
+                            f"Fins: 1/16 in balsa, sized for {stability_goal:g} cal before ballast; tried {', '.join(v['label'].lower() for v in FIN_SHAPES.values())}",
                             f"Tubes: tried {', '.join(v['label'].lower() for v in TUBE_LAYOUTS.values())}; BT-80 at least 12 in, rocket at least {LENGTH_MIN_MM:g} mm",
                             "Every fin has a through-the-wall tab to the motor mount, between the centering rings",
-                            f"Rail: front button on the BT-80; aft button on a BT-80 booster, or a {STANDOFF_GUIDE['mass_g']:g} g standoff rail guide (Apogee 13529) on a BT-70 booster",
+                            f"Rail: front button on the BT-80; {'aft button on a BT-80 booster, or ' if ALLOW_SECOND_T80 else ''}a {STANDOFF_GUIDE['mass_g']:g} g standoff rail guide (Apogee 13529) on a BT-70 booster",
                             "Thrust scaled to the NAR-tested impulse; flight calibrated with the team's 38 flights"]}
 
 
@@ -582,7 +625,7 @@ def main() -> None:
         os.dup2(real, 1)
     for d in res["designs"]:
         m = d["metrics"]
-        print(f"{d['rank']}. {d['name']}: {m['apogee_ft']} ft, {m['duration_s']} s, score {m['score']}, {m['mass_g']} g, "
+        print(f"{d['rank']}. {d['name']}: {m['apogee_ft']} ft, {m['duration_s']} s, score {m['score']}, robust score (single flight + wind penalty) {m['robust_score']}, {m['mass_g']} g, "
               f"{m['stability_cal']} cal, wind spread {m['wind_spread_ft']} ft")
     if a.json:
         a.json.write_text(json.dumps(res, indent=1))

@@ -14,3 +14,11 @@ export const firebaseConfig = {
   messagingSenderId: "24927244001",
   appId: "1:24927244001:web:834f88227d11473f4031a0"
 };
+
+// Firebase App Check (reCAPTCHA Enterprise): proves to Firebase that a request comes from this website and
+// not from a script. Off until you have made a site key; see "App Check" in docs/firebase-setup.md.
+// The site key is public by design, like the values above.
+export const appCheckConfig = {
+  enabled: false,
+  recaptchaEnterpriseSiteKey: ""
+};

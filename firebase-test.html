@@ -39,7 +39,7 @@
 <main class="wrap">
   <header>
     <h1>Firestore connection test</h1>
-    <p class="lede">Signs in anonymously, writes one document to <code>connection_tests</code>, reads it back, deletes it and confirms it is gone. Nothing is left in the database afterwards.</p>
+    <p class="lede">Signs in with Google, writes one document to <code>connection_tests</code>, reads it back, deletes it and confirms it is gone. Nothing is left in the database afterwards.</p>
   </header>
 
   <section id="setup" class="panel warn" hidden>
@@ -53,11 +53,11 @@
       <span class="project" id="project">Loading settings&hellip;</span>
     </div>
     <ol class="steps" id="steps">
-      <li data-step="auth"><span class="n">1</span><span class="t">Sign in anonymously<span class="d">Firebase Auth</span></span><span class="pill">Waiting</span></li>
+      <li data-step="auth"><span class="n">1</span><span class="t">Sign in with Google<span class="d">Firebase Auth</span></span><span class="pill">Waiting</span></li>
       <li data-step="write"><span class="n">2</span><span class="t">Write a test document<span class="d">connection_tests</span></span><span class="pill">Waiting</span></li>
       <li data-step="read"><span class="n">3</span><span class="t">Read it back from the server<span class="d">Compares the message that was written</span></span><span class="pill">Waiting</span></li>
       <li data-step="delete"><span class="n">4</span><span class="t">Delete the document</span><span class="pill">Waiting</span></li>
-      <li data-step="verify"><span class="n">5</span><span class="t">Confirm it is gone<span class="d">Also removes the temporary anonymous user</span></span><span class="pill">Waiting</span></li>
+      <li data-step="verify"><span class="n">5</span><span class="t">Confirm it is gone</span><span class="pill">Waiting</span></li>
     </ol>
     <div id="result" class="result" hidden></div>
   </section>
@@ -66,7 +66,7 @@
 </main>
 
 <script type="module">
-  import { firebaseConfig } from "./firebase-config.js";
+  import { firebaseConfig, appCheckConfig } from "./firebase-config.js";
 
   const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
   const runBtn = document.getElementById("run");
@@ -99,7 +99,9 @@
     const code = (err && err.code) || "";
     const msg = (err && err.message) || String(err);
     if (code === "auth/operation-not-allowed" || code === "auth/admin-restricted-operation" || code === "auth/configuration-not-found")
-      return "Anonymous sign-in is off. Turn it on in Firebase console > Authentication > Sign-in method > Anonymous.";
+      return "Google sign-in is off. Turn it on in Firebase console > Authentication > Sign-in method > Google.";
+    if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") return "Sign-in was cancelled.";
+    if (code === "auth/popup-blocked") return "The browser blocked the sign-in window. Allow pop-ups for this site and try again.";
     if (code === "auth/api-key-not-valid" || code === "auth/invalid-api-key" || msg.includes("api-key-not-valid"))
       return "The apiKey in firebase-config.js is not valid. Copy the config again from Project settings.";
     if (code === "permission-denied")
@@ -119,7 +121,11 @@
       import(SDK + "firebase-auth.js"),
       import(SDK + "firebase-firestore.js"),
     ]);
-    const firebaseApp = app.initializeApp(firebaseConfig);
+    const firebaseApp = app.getApps()[0] || app.initializeApp(firebaseConfig);
+    if (appCheckConfig.enabled && appCheckConfig.recaptchaEnterpriseSiteKey) {
+      const ac = await import(SDK + "firebase-app-check.js");
+      ac.initializeAppCheck(firebaseApp, { provider: new ac.ReCaptchaEnterpriseProvider(appCheckConfig.recaptchaEnterpriseSiteKey), isTokenAutoRefreshEnabled: true });
+    }
     sdk = { auth, fs, authInstance: auth.getAuth(firebaseApp), db: fs.getFirestore(firebaseApp) };
     return sdk;
   }
@@ -134,9 +140,10 @@
     try {
       setStep("auth", "running");
       const { auth, fs, authInstance, db } = await loadSdk();
-      const cred = await auth.signInAnonymously(authInstance);
-      user = cred.user;
-      setStep("auth", "passed", "Signed in as anonymous user " + user.uid.slice(0, 8) + "…");
+      await authInstance.authStateReady();
+      user = authInstance.currentUser;
+      if (!user || user.isAnonymous) user = (await auth.signInWithPopup(authInstance, new auth.GoogleAuthProvider())).user;
+      setStep("auth", "passed", "Signed in as " + user.email);
 
       current = "write";
       setStep("write", "running");
@@ -167,14 +174,11 @@
       setStep("verify", "running");
       const gone = await fs.getDocFromServer(ref);
       if (gone.exists()) throw new Error("The document still exists after deleting it.");
-      let cleanup = "Document no longer exists";
-      try { await user.delete(); cleanup += "; anonymous user removed"; }
-      catch { cleanup += "; anonymous user kept (harmless)"; }
-      setStep("verify", "passed", cleanup);
+      setStep("verify", "passed", "Document no longer exists");
 
       const ms = Math.round(performance.now() - started);
       resultEl.className = "result passed";
-      resultEl.textContent = "Connected. Wrote, read and deleted a document in " + ms + " ms. The database is empty again.";
+      resultEl.textContent = "Connected. Wrote, read and deleted a document in " + ms + " ms. The test document is gone again.";
     } catch (err) {
       console.error(err);
       setStep(current, "failed", explain(err), true);
@@ -187,6 +191,7 @@
     }
   }
 
+  if (configured) loadSdk().catch(() => {});   // load now, so the click opens the sign-in window at once (browsers block late pop-ups)
   runBtn.addEventListener("click", runTest);
 </script>
 </body>

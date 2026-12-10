@@ -9,10 +9,11 @@ Python tools that drive **OpenRocket 24.12** headless through
 | `components.py` | Looks up the team's parts list (`data/components.csv`) in OpenRocket's parts catalogue and checks it against a design |
 | `openrocket.py` | Starts OpenRocket with its parts catalogue connected, and sets **every** simulation option from our inputs |
 | `flights.py` | Parses the team's flight log (`data/flights_2025_raw.csv`), flagging every assumption |
-| `validate.py` | Simulates each real flight and compares; `--fit` writes the calibration (`data/calibration.json`) |
-| `design.py` | Exports a design (every part, CG, CP, stability, motor, predicted flight) as JSON for the app's design view (`app/design.html`) |
+| `validate.py` | Simulates each real flight and compares; `--fit` writes the calibration and its uncertainty (`data/calibration.json`) |
+| `design.py` | Exports a design (every part, CG, CP, stability, fin-flutter speed by NACA TN 4197, motor, predicted flight) as JSON for the app's design view (`app/design.html`) |
 | `designer.py` | Design chat: Claude proposes candidate designs, the worker simulates each, Claude recommends one |
 | `motor_menu.py` | Builds `data/motor_menu.json`, the app's motor dropdown: every ARC 2027 approved motor with its usable delays |
+| `robust.py` | Flies auto design's shortlist on many made-up launch days and finds the best season score |
 | `worker.py` | Runs the app's simulation requests: watches Firestore, runs OpenRocket, writes results back |
 | `motors.py` | Studies every ARC 2027 approved 29 mm motor in the design (`data/arc2027_motors.csv`); results in `data/motor_study_2027.json` |
 
@@ -57,15 +58,24 @@ records its `calibration_id`; `--no-calibration` simulates the design exactly as
 
 Only JSON goes to stdout; OpenRocket's logs go to stderr.
 
+## Tests
+
+    python -m unittest discover tests
+
+`tests/test_checks.py` needs no Java. `tests/test_openrocket.py` rebuilds the team rocket from
+`designs/ederance-29mm.json`, flies it, and checks the apogee is within 2 ft of the original `.ork`'s
+(`tests/reference_ederance_29mm.json`).
+
 ## Running simulations from the app
 
-The app's **Simulate** buttons (on the launch-conditions page) write a request to
-Firestore (`sim_jobs`). A worker running `worker.py` on a laptop or VM picks it up,
+The app's **Simulate** buttons write a request to Firestore (`sim_jobs`), and **Auto design** writes one to
+`auto_runs`. Only people signed in with a Google account on the team list (`isTeam()` in `firestore.rules`) can send
+them. A worker running `worker.py` on a laptop or VM picks it up,
 runs OpenRocket with the team rocket and the calibration, and writes the result back.
 The app shows it live.
 
 ```
-app (browser) --request--> Firestore sim_jobs <--watch / claim / result-- worker.py (OpenRocket)
+app (Google sign-in) --request--> Firestore sim_jobs, auto_runs <--check every 20 s / claim / result-- worker.py (OpenRocket)
 ```
 
 Set up a worker once per computer, after the Setup steps above:
@@ -74,18 +84,31 @@ Set up a worker once per computer, after the Setup steps above:
 python sim/worker.py --register
 ```
 
+Anonymous sign-in must be on in the Firebase console while you run this, and can be turned off
+straight after (docs/firebase-setup.md, step 3).
+
 This creates the worker's own Firebase account and saves its sign-in key in
 `~/.config/athens-worker.json`. That file is private: it never goes in the repo. The
-command prints a **worker ID**. Add it to `isWorker()` in `firestore.rules` and
-publish the rules. Only listed workers can claim requests or write results, so
+command prints a **worker ID**. Add it to `isWorker()` in the Firebase console's copy of the
+rules and publish (the repository's copy keeps a placeholder). The worker has no email address and is
+not on the team list: it can read, claim and finish requests, and nothing else. Only listed workers can claim requests or write results, so
 nobody can fake a result.
 
 Run it:
 
 ```bash
-python sim/worker.py           # keep running; checks every 3 s
+python sim/worker.py           # keep running; checks every 20 s
 python sim/worker.py --once    # handle what is waiting, then stop
 ```
+
+| Setting | Default | What it does |
+|---|---|---|
+| `--interval`, or `ATHENS_POLL_S` | 20 s | Time between checks. Each check costs one Firestore read per collection even when nothing is waiting: 8,640 a day at 20 s with two collections, of 50,000 free. The worker prints its number when it starts. |
+| `ATHENS_ENABLE_CHAT=1` | off | Also serve `design_chats`. Each chat makes paid Claude API calls. |
+| `ATHENS_WORKER_API_KEY` | the key in `firebase-config.js` | The worker's own API key, needed once the web key only works from the website. |
+| `ATHENS_WORKER_CONFIG` | `~/.config/athens-worker.json` | Where the worker's sign-in key is kept. |
+
+One person can have 3 requests waiting or running. With more, the worker marks the oldest as failed and says why.
 
 If nothing is running, requests wait as "Queued" and the app says no worker has
 picked them up.
@@ -136,23 +159,50 @@ Ids are the export's component ids for the unchanged design. The worker checks e
 Designs rockets on its own for the ARC goals, from the team's parts, with OpenRocket in the loop:
 uses ONE motor for every design in a run: the one picked in the app (`motor_key`), or the best one
 found. It screens every approved motor (one flight each), then on the six best motors tries five fin shapes
-(swept, clipped delta, rectangular, elliptical, four fins) and six tube layouts: big tube on top
-(short, standard and long BT-80 over BT-70) and big tube on the bottom (BT-80 payload, short or long
-BT-70 waist, BT-80 booster), each with fins sized for 1.3 cal before ballast and flown in calm air and
-10 mph wind. The best of each tube order is kept in the results (`tube_orders` compares them; one
-that can't work with the motor says why). Every fin has a through-the-wall tab to the motor mount,
+(swept, clipped delta, rectangular, elliptical, four fins) and four tube layouts (short, standard and
+long BT-80 over BT-70). Two more layouts with a second BT-80 at the bottom are switched off
+(`ALLOW_SECOND_T80 = False`): ARC rule 4.3 wants every tube section other than the main 66 mm one at
+least 9 mm different from it. Each variant gets fins sized for 1.3 cal before ballast and is flown in calm air and
+10 mph wind. If both tube orders are allowed, the best of each is kept in the results (`tube_orders`
+compares them; one that can't work with the motor says why). Every fin has a through-the-wall tab to the motor mount,
 between the centering rings (`tab_spot`, the same rule as the builder's `RB.tabSpot`). Rail buttons
-all reach the rail: front button on the BT-80, aft button on a BT-80 booster or, on a BT-70 booster,
-the Apogee 13529 conformal standoff rail guide (3.4 g, 4.9 mm standoff). A rocket up to 25 ft short
+all reach the rail: front button on the BT-80, and on the BT-70 booster the Apogee 13529 conformal standoff rail guide (3.4 g, 4.9 mm standoff). A rocket up to 25 ft short
 with no ballast is kept; its score shows the cost. The two steadiest variants per motor are tuned: nose ballast (apogee), parachute
 diameter (duration) and the ejection delay, with a few secant steps. Each motor's steadiest variant
-is tuned first and the motor with the best expected score is kept; the rest of the designs are that
-motor's next steadiest variants. Ranked by score plus a quarter of the 0-10 mph apogee spread, then
+is tuned first and the motor with the best robust score is kept; the rest of the designs are that
+motor's next steadiest variants. Ranked by **robust score (single flight + wind penalty)**: the score of one
+flight plus a quarter of the 0-10 mph apogee spread. It is not an average over many launch days. Then
 weight margin. Fins are 1/16 in balsa.
 The app's **Auto design** tab sends an `auto_runs` request; the worker runs it and returns the ranked
 part lists, which open in the builder or save to the team's designs.
 
     python sim/autodesign.py --budget-s 180          # first run: 42 motors, 92 flights, 99 s, 5 designs within 3 ft of 800 ft
+
+## Robust optimizer (`sim/robust.py`)
+
+Auto design tunes for one forecast. This finds the design that scores best over many days:
+
+    python sim/robust.py --flights 1000 --workers 4 --json out.json
+    python sim/robust.py --shortlist out.json --wind-mph 10      # new forecast, same shortlist (skips auto design)
+
+It takes auto design's 20 tuned rockets, adds small field changes (10 g of ballast, one parachute size, the
+next delays), and flies up to 60 designs on the same launch days in three rounds: 60 x 5 days, 15 x 20, 4 x 100.
+The score is ARC's qualification score: the best two of three flights added up (rule 4.7). A design with one day
+under 1.0 cal off the rail or under 45 ft/s at rail exit is rejected. The report has the mean and spread, the
+chance of a total under 20, how much of the spread each input causes, and a ballast x parachute card for the
+field. `--workers` is the number of processes, each with its own OpenRocket; it does not change the result.
+About 10 minutes with 4 workers. `--flights` below about 800 is approximate: every round needs at least 3 days.
+
+Good to know:
+
+- Fins are sized for 1.8 cal at rest (`--stability-goal`). Auto design's 1.3 cal falls under 1.0 off the rail in
+  more than about 5 mph of wind.
+- The team's `.ork` fixes the whole rocket's drag coefficient at 0.817, which is what makes simulated apogees match
+  the 2025 flights. Designs built from it inherit that, so fin shape changes stability and weight but not drag, and
+  designs that differ only in fins come out almost equal.
+- Most of the spread comes from how far single real flights scatter around the simulator (about 37 ft). A better
+  flight log (motor lot, parachute, altimeter, site elevation) is the way to bring it down.
+- The app's Auto design tab still uses the robust score (single flight + wind penalty); this tool is command line only.
 
 ## Design chat (tab removed from the app for now)
 
@@ -175,7 +225,8 @@ Claude only writes data in fixed schemas; every number in the answer comes from 
 simulator. Requests use the server-side refusal fallback and prompt caching. Each
 request is 2-3 model calls.
 
-The worker needs an Anthropic API key: set `ANTHROPIC_API_KEY` on its computer (or
+The worker only looks for chats when it is started with `ATHENS_ENABLE_CHAT=1`. It also needs an Anthropic API key
+(set a monthly spend limit on it in the Anthropic console first): set `ANTHROPIC_API_KEY` on its computer (or
 log in with `ant auth login`), then restart it.
 
 ## Simulation inputs are set here, not taken from the .ork

@@ -1,6 +1,6 @@
 {
-  "calibration_id": "cal_20261127",
-  "fitted_on": "2026-11-27",
+  "calibration_id": "cal_20261208",
+  "fitted_on": "2026-12-08",
   "rocket": "ederance.ork",
   "chute_cd_scale": 0.704,
   "what": "multiplies every parachute's drag coefficient so simulated durations match real flights",
@@ -14,12 +14,12 @@
   },
   "after_fit": {
     "apogee": {
-      "mean_error": -8.5,
-      "mean_abs_error": 32.6,
-      "rms_error": 38.0,
-      "sd_error": 37.5,
+      "mean_error": -8.4,
+      "mean_abs_error": 32.4,
+      "rms_error": 37.8,
+      "sd_error": 37.3,
       "mean_error_pct": -0.9,
-      "within_3_pct": 14,
+      "within_3_pct": 13,
       "within_5_pct": 24,
       "n": 38
     },
@@ -33,6 +33,15 @@
       "within_5_pct": 13,
       "n": 38
     }
+  },
+  "uncertainty": {
+    "what": "flight-to-flight standard deviations after the fit; mean_se is how well the average itself is known",
+    "chute_cd_scale_sd": 0.201,
+    "chute_cd_scale_mean_se": 0.033,
+    "apogee_residual_sd_ft": 37.3,
+    "apogee_residual_mean_ft": 8.4,
+    "apogee_residual_mean_se_ft": 6.1,
+    "n": 38
   },
   "applies_to": [
     "ederance.ork",
