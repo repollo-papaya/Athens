@@ -2,6 +2,7 @@
    blue is anything you can press, orange only appears in the rocket mark. */
 
 /* header: initials and name; on a phone only the initials, so the three page links still fit */
+.acct[hidden] { display: none; }
 .acct { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 2.75rem; margin-left: 0.35rem; padding: 0 0.6rem 0 0.35rem;
   border: 0; border-radius: 999px; background: transparent; color: var(--fg); font-size: 0.875rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .acct:hover:not(:disabled) { background: var(--act-soft); }

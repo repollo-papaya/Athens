@@ -1,0 +1,338 @@
+rules_version = '2';
+
+// Paste into Firebase console > Firestore Database > Rules and click Publish.
+// Do the steps in docs/firebase-setup.md ("Sign-in with names") first: Email/Password on, config/team created.
+//
+// Who may do what:
+//   member   someone who joined with the team code (a document in members/{their uid}, role "member" or "coach").
+//            Members see all team data and change or delete only what they saved.
+//   coach    a member whose role is "coach" (set in the console, or by another coach). Coaches can also delete
+//            anyone's designs and flights, move records to another member, and change members' roles.
+//   worker   a simulation computer (isWorker below). It only claims and answers simulation requests.
+//   anyone else (signed out, anonymous, or signed in without joining) reads nothing but meta/ and records
+//            they saved themselves before names were switched on, so they can bring them along when they join.
+//
+// Collections:
+//   meta               anyone may read; the app reads meta/rules to tell these rules from the old ones (it need not exist)
+//   config             config/team holds join_code. Nobody can read or write it from the app; set it in the console.
+//   joins              write-only proof of the team code, one per person
+//   members            names and roles of everyone who joined
+//   connection_tests   temporary documents written by firebase-test.html
+//   launch_conditions  launch conditions saved by the app's first page (app/)
+//   sim_jobs           simulation requests from the app, run by a worker (sim/worker.py)
+//   design_chats       design chat requests: a worker designs, simulates and recommends (sim/designer.py)
+//   designs            rockets saved from the builder (app/design.html), shared with the team
+//   auto_runs          automatic design runs: a worker designs rockets for the ARC goals (sim/autodesign.py)
+//   flights            the team launch log: real flights logged on the Data tab (app/design.html#data)
+// Everything else is denied.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Signed in with a name or an email (not anonymously).
+    function named() {
+      return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+    function memberPath(uid) {
+      return /databases/$(database)/documents/members/$(uid);
+    }
+    function onTeam(uid) {
+      return exists(memberPath(uid)) && get(memberPath(uid)).data.role in ['member', 'coach'];
+    }
+    function isMember() {
+      return named() && onTeam(request.auth.uid);
+    }
+    function isCoach() {
+      return named() && exists(memberPath(request.auth.uid)) && get(memberPath(request.auth.uid)).data.role == 'coach';
+    }
+    // The record was saved by whoever is asking.
+    function mine() {
+      return signedIn() && resource.data.uid == request.auth.uid;
+    }
+    // A coach gives a record to a team member: nothing changes but the uid.
+    function reassigned() {
+      return isCoach()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid'])
+        && request.resource.data.uid is string
+        && onTeam(request.resource.data.uid);
+    }
+    function validName(n) {
+      return n is string && n.size() >= 2 && n.size() <= 30;
+    }
+
+    function inRange(value, low, high) {
+      return value is number && value >= low && value <= high;
+    }
+
+    // Simulation workers: IDs printed by `python sim/worker.py --register`.
+    // Only these accounts may claim simulation requests and write results.
+    function isWorker() {
+      return signedIn() && request.auth.uid in [
+        "lfmKu1teWeamNsayaEFL8n1rwar1"    // temporary test worker (cloud session, Nov 27 2026); remove when retired
+      ];
+    }
+
+    // Launch conditions (category 1, weather). Units are in the field names.
+    function validWeather(w) {
+      return w.keys().hasAll(['elevation_ft', 'wind_mph', 'humidity_pct', 'temperature_f'])
+        && w.keys().hasOnly(['elevation_ft', 'wind_mph', 'humidity_pct', 'temperature_f'])
+        && inRange(w.elevation_ft, -1500, 15000)
+        && inRange(w.wind_mph, 0, 60)
+        && inRange(w.humidity_pct, 0, 100)
+        && inRange(w.temperature_f, -40, 130);
+    }
+
+    // Design changes the app may ask a worker to try (the worker checks them again).
+    function validChanges(c) {
+      return c is map
+        && c.keys().hasOnly(['motor', 'delay_s', 'mass_g', 'mass_mode', 'tube_lengths_mm', 'moves', 'removes', 'adds',
+                             'chute_diameters_mm', 'edits'])
+        && (!('motor' in c) || (c.motor is string && c.motor.size() <= 40))
+        && (!('delay_s' in c) || inRange(c.delay_s, 0, 20))
+        && (!('mass_g' in c) || inRange(c.mass_g, -300, 1000))
+        && (!('mass_mode' in c) || c.mass_mode in ['nose', 'spread', 'total'])
+        && (!('tube_lengths_mm' in c) || (c.tube_lengths_mm is map && c.tube_lengths_mm.size() <= 6))
+        && (!('moves' in c) || (c.moves is map && c.moves.size() <= 30))
+        && (!('removes' in c) || (c.removes is list && c.removes.size() <= 20))
+        && (!('adds' in c) || (c.adds is list && c.adds.size() <= 12))
+        && (!('chute_diameters_mm' in c) || (c.chute_diameters_mm is map && c.chute_diameters_mm.size() <= 4))
+        && (!('edits' in c) || (c.edits is map && c.edits.size() <= 30));
+    }
+
+    match /launch_conditions/{conditionsId} {
+      allow create: if isMember()
+        && request.resource.data.keys().hasAll(['schema_version', 'uid', 'created_at', 'weather'])
+        && request.resource.data.keys().hasOnly(['schema_version', 'uid', 'created_at', 'weather'])
+        && request.resource.data.schema_version == 1
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.created_at == request.time
+        && validWeather(request.resource.data.weather);
+
+      // The team sees everyone's saved conditions (with who saved them); anyone reads their own.
+      // Saved conditions are never edited or deleted; a coach can only give them to someone else.
+      allow read: if isMember() || (signedIn() && (resource == null || resource.data.uid == request.auth.uid));
+      allow update: if reassigned();
+    }
+
+    // Simulation requests. The app creates them (status "pending"); a worker claims
+    // one ("running") and finishes it ("done" with a result, or "failed" with an error).
+    match /sim_jobs/{jobId} {
+      allow create: if isMember()
+        && request.resource.data.keys().hasAll(['schema_version', 'uid', 'created_at', 'status', 'rocket', 'weather'])
+        && request.resource.data.keys().hasOnly(['schema_version', 'uid', 'created_at', 'status', 'rocket', 'weather',
+                                                 'conditions_id', 'target_apogee_ft', 'changes', 'spec_json'])
+        && request.resource.data.schema_version == 1
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.created_at == request.time
+        && request.resource.data.status == 'pending'
+        && request.resource.data.rocket in ['ederance']
+        && validWeather(request.resource.data.weather)
+        && (!('conditions_id' in request.resource.data) || (request.resource.data.conditions_id is string
+              && request.resource.data.conditions_id.size() <= 64))
+        && (!('target_apogee_ft' in request.resource.data) || inRange(request.resource.data.target_apogee_ft, 700, 900))
+        && (!('changes' in request.resource.data) || validChanges(request.resource.data.changes))
+        && (!('spec_json' in request.resource.data) || (request.resource.data.spec_json is string
+              && request.resource.data.spec_json.size() <= 200000));
+
+      // Owners see their own requests; workers see all of them.
+      allow read: if signedIn()
+        && (resource == null || resource.data.uid == request.auth.uid || isWorker());
+
+      // Only a worker changes a request, only its status fields, and only forward.
+      allow update: if isWorker()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'claimed_by', 'started_at', 'finished_at', 'result', 'error'])
+        && ((resource.data.status == 'pending' && request.resource.data.status == 'running'
+               && request.resource.data.claimed_by == request.auth.uid)
+            || (resource.data.status == 'running' && request.resource.data.status in ['done', 'failed']
+               && resource.data.claimed_by == request.auth.uid));
+    }
+
+    // Design chat. The app creates a request (status "pending"); a worker claims it ("running"),
+    // reports progress in "stage", and finishes it ("done" with a result, or "failed").
+    match /design_chats/{chatId} {
+      allow create: if isMember()
+        && request.resource.data.keys().hasAll(['schema_version', 'uid', 'created_at', 'status', 'rocket', 'weather', 'message'])
+        && request.resource.data.keys().hasOnly(['schema_version', 'uid', 'created_at', 'status', 'rocket', 'weather', 'message',
+                                                 'conditions_id', 'target_apogee_ft', 'previous_id'])
+        && request.resource.data.schema_version == 1
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.created_at == request.time
+        && request.resource.data.status == 'pending'
+        && request.resource.data.rocket in ['ederance']
+        && validWeather(request.resource.data.weather)
+        && request.resource.data.message is string
+        && request.resource.data.message.size() > 0 && request.resource.data.message.size() <= 1000
+        && (!('conditions_id' in request.resource.data) || (request.resource.data.conditions_id is string
+              && request.resource.data.conditions_id.size() <= 64))
+        && (!('previous_id' in request.resource.data) || (request.resource.data.previous_id is string
+              && request.resource.data.previous_id.size() <= 64))
+        && (!('target_apogee_ft' in request.resource.data) || inRange(request.resource.data.target_apogee_ft, 700, 900));
+
+      allow read: if signedIn()
+        && (resource == null || resource.data.uid == request.auth.uid || isWorker());
+
+      allow update: if isWorker()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'stage', 'claimed_by', 'started_at', 'finished_at', 'result', 'error'])
+        && ((resource.data.status == 'pending' && request.resource.data.status == 'running'
+               && request.resource.data.claimed_by == request.auth.uid)
+            || (resource.data.status == 'running' && request.resource.data.status in ['running', 'done', 'failed']
+               && resource.data.claimed_by == request.auth.uid));
+    }
+
+    // Automatic design runs. The app asks for one (status "pending"); a worker runs sim/autodesign.py,
+    // reports progress in "stage" and writes the ranked designs to "result".
+    match /auto_runs/{runId} {
+      allow create: if isMember()
+        && request.resource.data.keys().hasAll(['schema_version', 'uid', 'created_at', 'status', 'weather', 'target_apogee_ft'])
+        && request.resource.data.keys().hasOnly(['schema_version', 'uid', 'created_at', 'status', 'weather', 'target_apogee_ft',
+                                                 'budget_s', 'payload', 'conditions_id', 'motor_key'])
+        && request.resource.data.schema_version == 1
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.created_at == request.time
+        && request.resource.data.status == 'pending'
+        && validWeather(request.resource.data.weather)
+        && inRange(request.resource.data.target_apogee_ft, 700, 900)
+        && (!('budget_s' in request.resource.data) || inRange(request.resource.data.budget_s, 45, 600))
+        && (!('payload' in request.resource.data) || (request.resource.data.payload is map && request.resource.data.payload.size() <= 5))
+        && (!('conditions_id' in request.resource.data) || (request.resource.data.conditions_id is string
+              && request.resource.data.conditions_id.size() <= 64))
+        && (!('motor_key' in request.resource.data) || (request.resource.data.motor_key is string
+              && request.resource.data.motor_key.size() > 0 && request.resource.data.motor_key.size() <= 40));
+
+      allow read: if signedIn()
+        && (resource == null || resource.data.uid == request.auth.uid || isWorker());
+
+      allow update: if isWorker()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'stage', 'claimed_by', 'started_at', 'finished_at', 'result', 'error'])
+        && ((resource.data.status == 'pending' && request.resource.data.status == 'running'
+               && request.resource.data.claimed_by == request.auth.uid)
+            || (resource.data.status == 'running' && request.resource.data.status in ['running', 'done', 'failed']
+               && resource.data.claimed_by == request.auth.uid));
+    }
+
+    // Saved rocket designs from the builder: the team library. Every member sees them; only whoever saved
+    // one renames, changes or deletes it. A coach can also delete any design or give it to someone else.
+    function validDesign(d) {
+      return d.keys().hasAll(['schema_version', 'uid', 'name', 'spec_json', 'summary', 'created_at', 'updated_at'])
+        && d.keys().hasOnly(['schema_version', 'uid', 'name', 'spec_json', 'summary', 'created_at', 'updated_at'])
+        && d.schema_version == 1
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 60
+        && d.spec_json is string && d.spec_json.size() <= 300000
+        && d.summary is map && d.summary.size() <= 10
+        && d.updated_at == request.time;
+    }
+
+    match /designs/{designId} {
+      allow read: if isMember() || mine();
+      allow create: if isMember()
+        && validDesign(request.resource.data)
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.created_at == request.time;
+      allow update: if (isMember() && mine()
+          && validDesign(request.resource.data)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.created_at == resource.data.created_at)
+        || reassigned();
+      allow delete: if (isMember() && mine()) || isCoach();
+    }
+
+    // Team launch log: real flights from the Data tab. Every member reads them; flights are never edited.
+    // Whoever logged one (or a coach) deletes it; a coach can give it to someone else.
+    function optNum(f, k, low, high) {
+      return !(k in f) || inRange(f[k], low, high);
+    }
+    function optStr(f, k, n) {
+      return !(k in f) || (f[k] is string && f[k].size() <= n);
+    }
+    function validFlight(f) {
+      return f is map
+        && f.keys().hasAll(['apogee_ft', 'time_s'])
+        && f.keys().hasOnly(['date', 'apogee_ft', 'time_s', 'mass_g', 'wind_mph', 'temp_f', 'eggs', 'notes', 'rocket', 'length_in',
+                             'motor', 'delay_s', 'chute_in', 'ballast_g', 'predicted_ft', 'predicted_s', 'predicted_ta'])
+        && inRange(f.apogee_ft, 1, 5000) && inRange(f.time_s, 1, 300)
+        && optNum(f, 'mass_g', 0, 2000) && optNum(f, 'wind_mph', 0, 60) && optNum(f, 'temp_f', -40, 130)
+        && optNum(f, 'length_in', 0, 200) && optNum(f, 'delay_s', 0, 30) && optNum(f, 'chute_in', 0, 200)
+        && optNum(f, 'ballast_g', 0, 1000) && optNum(f, 'predicted_ft', 0, 5000) && optNum(f, 'predicted_s', 0, 300)
+        && optNum(f, 'predicted_ta', 0, 60)
+        && optStr(f, 'date', 10) && optStr(f, 'notes', 200) && optStr(f, 'rocket', 80) && optStr(f, 'motor', 40)
+        && (!('eggs' in f) || f.eggs in ['ok', 'cracked']);
+    }
+
+    match /flights/{flightId} {
+      allow read: if isMember() || mine();
+      allow create: if isMember()
+        && request.resource.data.keys().hasAll(['schema_version', 'uid', 'created_at', 'flight'])
+        && request.resource.data.keys().hasOnly(['schema_version', 'uid', 'created_at', 'flight'])
+        && request.resource.data.schema_version == 1
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.created_at == request.time
+        && validFlight(request.resource.data.flight);
+      allow update: if reassigned();
+      allow delete: if (isMember() && mine()) || isCoach();
+    }
+
+    // ----- Sign-in with names -----
+    match /meta/{id} {
+      allow get: if true;
+    }
+
+    // One per person: the team code they typed. Checked against config/team, never readable.
+    match /joins/{uid} {
+      allow create, update: if named() && uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['code'])
+        && request.resource.data.code == get(/databases/$(database)/documents/config/team).data.join_code;
+    }
+
+    // Names and roles. Joining writes joins/{uid} and members/{uid} together (getAfter sees both).
+    match /members/{uid} {
+      allow get: if (signedIn() && uid == request.auth.uid) || isMember();
+      allow list: if isMember();
+      allow create: if named() && uid == request.auth.uid
+        && request.resource.data.keys().hasAll(['name', 'role', 'created_at'])
+        && request.resource.data.keys().hasOnly(['name', 'role', 'created_at'])
+        && validName(request.resource.data.name)
+        && request.resource.data.role == 'member'
+        && request.resource.data.created_at == request.time
+        && getAfter(/databases/$(database)/documents/joins/$(uid)).data.code
+             == get(/databases/$(database)/documents/config/team).data.join_code;
+      // Members change their own name; a coach changes anyone else's name or role (not their own role,
+      // so the team always keeps the coach who is doing it).
+      allow update: if (isMember() && uid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+          && validName(request.resource.data.name))
+        || (isCoach() && uid != request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'role'])
+          && validName(request.resource.data.name)
+          && request.resource.data.role in ['member', 'coach', 'removed']);
+      allow delete: if isCoach() && uid != request.auth.uid;
+    }
+
+    // The connection test page (firebase-test.html): any signed-in account, own temporary documents only.
+    match /connection_tests/{testId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'message', 'createdAt', 'expireAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.message is string
+        && request.resource.data.message.size() <= 200
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.expireAt is timestamp;
+
+      // resource == null lets the test confirm a deleted document is gone.
+      allow read: if signedIn()
+        && (resource == null || resource.data.uid == request.auth.uid);
+
+      allow delete: if signedIn()
+        && resource.data.uid == request.auth.uid;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,22 +1,8 @@
 rules_version = '2';
 
 // Paste into Firebase console > Firestore Database > Rules and click Publish.
-// Do the steps in docs/firebase-setup.md ("Sign-in with names") first: Email/Password on, config/team created.
 //
-// Who may do what:
-//   member   someone who joined with the team code (a document in members/{their uid}, role "member" or "coach").
-//            Members see all team data and change or delete only what they saved.
-//   coach    a member whose role is "coach" (set in the console, or by another coach). Coaches can also delete
-//            anyone's designs and flights, move records to another member, and change members' roles.
-//   worker   a simulation computer (isWorker below). It only claims and answers simulation requests.
-//   anyone else (signed out, anonymous, or signed in without joining) reads nothing but meta/ and records
-//            they saved themselves before names were switched on, so they can bring them along when they join.
-//
-// Collections:
-//   meta               anyone may read; the app reads meta/rules to tell these rules from the old ones (it need not exist)
-//   config             config/team holds join_code. Nobody can read or write it from the app; set it in the console.
-//   joins              write-only proof of the team code, one per person
-//   members            names and roles of everyone who joined
+// Open collections:
 //   connection_tests   temporary documents written by firebase-test.html
 //   launch_conditions  launch conditions saved by the app's first page (app/)
 //   sim_jobs           simulation requests from the app, run by a worker (sim/worker.py)
@@ -30,37 +16,6 @@ service cloud.firestore {
 
     function signedIn() {
       return request.auth != null;
-    }
-
-    // Signed in with a name or an email (not anonymously).
-    function named() {
-      return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
-    }
-    function memberPath(uid) {
-      return /databases/$(database)/documents/members/$(uid);
-    }
-    function onTeam(uid) {
-      return exists(memberPath(uid)) && get(memberPath(uid)).data.role in ['member', 'coach'];
-    }
-    function isMember() {
-      return named() && onTeam(request.auth.uid);
-    }
-    function isCoach() {
-      return named() && exists(memberPath(request.auth.uid)) && get(memberPath(request.auth.uid)).data.role == 'coach';
-    }
-    // The record was saved by whoever is asking.
-    function mine() {
-      return signedIn() && resource.data.uid == request.auth.uid;
-    }
-    // A coach gives a record to a team member: nothing changes but the uid.
-    function reassigned() {
-      return isCoach()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid'])
-        && request.resource.data.uid is string
-        && onTeam(request.resource.data.uid);
-    }
-    function validName(n) {
-      return n is string && n.size() >= 2 && n.size() <= 30;
     }
 
     function inRange(value, low, high) {
@@ -103,7 +58,7 @@ service cloud.firestore {
     }
 
     match /launch_conditions/{conditionsId} {
-      allow create: if isMember()
+      allow create: if signedIn()
         && request.resource.data.keys().hasAll(['schema_version', 'uid', 'created_at', 'weather'])
         && request.resource.data.keys().hasOnly(['schema_version', 'uid', 'created_at', 'weather'])
         && request.resource.data.schema_version == 1
@@ -111,16 +66,15 @@ service cloud.firestore {
         && request.resource.data.created_at == request.time
         && validWeather(request.resource.data.weather);
 
-      // The team sees everyone's saved conditions (with who saved them); anyone reads their own.
-      // Saved conditions are never edited or deleted; a coach can only give them to someone else.
-      allow read: if isMember() || (signedIn() && (resource == null || resource.data.uid == request.auth.uid));
-      allow update: if reassigned();
+      // Each user reads only what they saved. Saved conditions are never edited or deleted.
+      allow read: if signedIn()
+        && (resource == null || resource.data.uid == request.auth.uid);
     }
 
     // Simulation requests. The app creates them (status "pending"); a worker claims
     // one ("running") and finishes it ("done" with a result, or "failed" with an error).
     match /sim_jobs/{jobId} {
-      allow create: if isMember()
+      allow create: if signedIn()
         && request.resource.data.keys().hasAll(['schema_version', 'uid', 'created_at', 'status', 'rocket', 'weather'])
         && request.resource.data.keys().hasOnly(['schema_version', 'uid', 'created_at', 'status', 'rocket', 'weather',
                                                  'conditions_id', 'target_apogee_ft', 'changes', 'spec_json'])
@@ -154,7 +108,7 @@ service cloud.firestore {
     // Design chat. The app creates a request (status "pending"); a worker claims it ("running"),
     // reports progress in "stage", and finishes it ("done" with a result, or "failed").
     match /design_chats/{chatId} {
-      allow create: if isMember()
+      allow create: if signedIn()
         && request.resource.data.keys().hasAll(['schema_version', 'uid', 'created_at', 'status', 'rocket', 'weather', 'message'])
         && request.resource.data.keys().hasOnly(['schema_version', 'uid', 'created_at', 'status', 'rocket', 'weather', 'message',
                                                  'conditions_id', 'target_apogee_ft', 'previous_id'])
@@ -187,7 +141,7 @@ service cloud.firestore {
     // Automatic design runs. The app asks for one (status "pending"); a worker runs sim/autodesign.py,
     // reports progress in "stage" and writes the ranked designs to "result".
     match /auto_runs/{runId} {
-      allow create: if isMember()
+      allow create: if signedIn()
         && request.resource.data.keys().hasAll(['schema_version', 'uid', 'created_at', 'status', 'weather', 'target_apogee_ft'])
         && request.resource.data.keys().hasOnly(['schema_version', 'uid', 'created_at', 'status', 'weather', 'target_apogee_ft',
                                                  'budget_s', 'payload', 'conditions_id', 'motor_key'])
@@ -216,8 +170,8 @@ service cloud.firestore {
                && resource.data.claimed_by == request.auth.uid));
     }
 
-    // Saved rocket designs from the builder: the team library. Every member sees them; only whoever saved
-    // one renames, changes or deletes it. A coach can also delete any design or give it to someone else.
+    // Saved rocket designs from the builder: the team library. Everyone signed in can see them,
+    // rename them and delete them; only the account that saved one can change the rocket in it.
     function validDesign(d) {
       return d.keys().hasAll(['schema_version', 'uid', 'name', 'spec_json', 'summary', 'created_at', 'updated_at'])
         && d.keys().hasOnly(['schema_version', 'uid', 'name', 'spec_json', 'summary', 'created_at', 'updated_at'])
@@ -229,21 +183,22 @@ service cloud.firestore {
     }
 
     match /designs/{designId} {
-      allow read: if isMember() || mine();
-      allow create: if isMember()
+      allow read: if signedIn();
+      allow create: if signedIn()
         && validDesign(request.resource.data)
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.created_at == request.time;
-      allow update: if (isMember() && mine()
-          && validDesign(request.resource.data)
-          && request.resource.data.uid == resource.data.uid
-          && request.resource.data.created_at == resource.data.created_at)
-        || reassigned();
-      allow delete: if (isMember() && mine()) || isCoach();
+      allow update: if signedIn()
+        && validDesign(request.resource.data)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.created_at == resource.data.created_at
+        && (resource.data.uid == request.auth.uid
+            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'updated_at']));
+      allow delete: if signedIn();
     }
 
-    // Team launch log: real flights from the Data tab. Every member reads them; flights are never edited.
-    // Whoever logged one (or a coach) deletes it; a coach can give it to someone else.
+    // Team launch log: real flights from the Data tab. Everyone signed in can read them;
+    // flights are never edited, and only the account that logged one can delete it.
     function optNum(f, k, low, high) {
       return !(k in f) || inRange(f[k], low, high);
     }
@@ -265,55 +220,17 @@ service cloud.firestore {
     }
 
     match /flights/{flightId} {
-      allow read: if isMember() || mine();
-      allow create: if isMember()
+      allow read: if signedIn();
+      allow create: if signedIn()
         && request.resource.data.keys().hasAll(['schema_version', 'uid', 'created_at', 'flight'])
         && request.resource.data.keys().hasOnly(['schema_version', 'uid', 'created_at', 'flight'])
         && request.resource.data.schema_version == 1
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.created_at == request.time
         && validFlight(request.resource.data.flight);
-      allow update: if reassigned();
-      allow delete: if (isMember() && mine()) || isCoach();
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
 
-    // ----- Sign-in with names -----
-    match /meta/{id} {
-      allow get: if true;
-    }
-
-    // One per person: the team code they typed. Checked against config/team, never readable.
-    match /joins/{uid} {
-      allow create, update: if named() && uid == request.auth.uid
-        && request.resource.data.keys().hasOnly(['code'])
-        && request.resource.data.code == get(/databases/$(database)/documents/config/team).data.join_code;
-    }
-
-    // Names and roles. Joining writes joins/{uid} and members/{uid} together (getAfter sees both).
-    match /members/{uid} {
-      allow get: if (signedIn() && uid == request.auth.uid) || isMember();
-      allow list: if isMember();
-      allow create: if named() && uid == request.auth.uid
-        && request.resource.data.keys().hasAll(['name', 'role', 'created_at'])
-        && request.resource.data.keys().hasOnly(['name', 'role', 'created_at'])
-        && validName(request.resource.data.name)
-        && request.resource.data.role == 'member'
-        && request.resource.data.created_at == request.time
-        && getAfter(/databases/$(database)/documents/joins/$(uid)).data.code
-             == get(/databases/$(database)/documents/config/team).data.join_code;
-      // Members change their own name; a coach changes anyone else's name or role (not their own role,
-      // so the team always keeps the coach who is doing it).
-      allow update: if (isMember() && uid == request.auth.uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
-          && validName(request.resource.data.name))
-        || (isCoach() && uid != request.auth.uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'role'])
-          && validName(request.resource.data.name)
-          && request.resource.data.role in ['member', 'coach', 'removed']);
-      allow delete: if isCoach() && uid != request.auth.uid;
-    }
-
-    // The connection test page (firebase-test.html): any signed-in account, own temporary documents only.
     match /connection_tests/{testId} {
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['uid', 'message', 'createdAt', 'expireAt'])

@@ -63,6 +63,12 @@ interrupted before its delete step, a TTL policy removes the document later:
 
 ## Sign-in with names (team code, name and PIN)
 
+> **Switched off for now (Dec 2026).** The app signs everyone in as a guest again and hides the account button
+> (`SIGN_IN = false` in [`app/auth.js`](../app/auth.js)), and [`firestore.rules`](../firestore.rules) is back to
+> the guest rules. The sign-in rules are kept in [`firestore.signin.rules`](../firestore.signin.rules). To turn
+> sign-in back on: set `SIGN_IN = true`, then follow the steps below using `firestore.signin.rules` wherever they
+> say `firestore.rules`.
+
 Until this section is done, everyone uses the app as a **guest** (anonymous sign-in, step 3 above), and anyone
 who finds the site can read and change the team's designs and flights. After it, every person joins once with
 the **team code**, their **name** and a **PIN**, the header shows who is signed in, every design, flight and

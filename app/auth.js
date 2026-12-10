@@ -20,6 +20,10 @@ import {
   serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
+// Sign-in with names is switched off for now: everyone is signed in anonymously, as before it existed, and the
+// account button is hidden. Set this to true (and publish firestore.signin.rules as the Firestore rules) to turn it back on.
+export const SIGN_IN = false;
+
 export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const db = getFirestore(app);
@@ -78,7 +82,7 @@ export async function loadMembers() {
 export async function start(opts = {}) {
   S.opts = opts;
   injectChrome();
-  S.mode = await probe();
+  S.mode = SIGN_IN ? await probe() : "legacy";
   paintChip();
   if (!named()) {
     onAuthStateChanged(auth, (u) => {
@@ -247,6 +251,7 @@ function injectChrome() {
 }
 function paintChip(text) {
   if (!chip) return;
+  chip.hidden = !SIGN_IN;
   chip.replaceChildren();
   chip.classList.remove("in", "out");
   if (text || S.mode == null) { chip.append(h("span", { class: "acct-name", text: text || "Connecting…" })); chip.disabled = true; return; }

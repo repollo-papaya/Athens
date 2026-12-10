@@ -134,10 +134,10 @@ function renderLibrary() {
       try { await deleteDoc(doc(db, "designs", d.id)); if (B().link().id === d.id) B().unlink(); refreshLibrary(); }
       catch (err) { del.disabled = false; alert(err.code === "permission-denied" ? "The database refused: only the person who saved a design, or a coach, can delete it." : "Could not delete it: " + err.message); }
     });
-    // Only whoever saved a design renames or deletes it (a coach can also delete); firestore.rules say the same.
+    // With sign-in on, only whoever saved a design renames or deletes it (a coach can also delete). With it off, anyone can, as before.
     acts.append(open);
-    if (mine) acts.append(ren);
-    if (mine || isCoach()) acts.append(del);
+    if (mine || !named()) acts.append(ren);
+    if (mine || isCoach() || !named()) acts.append(del);
     li.append(acts);
     return li;
   }));
