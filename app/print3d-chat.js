@@ -47,7 +47,7 @@
     return out.sort((a, b) => a.at - b.at);
   }
   const lenOf = (q, unit) => q.kind === "len" ? q.val : q.kind === "bare" ? q.v * (LEN[unit] || 1) : null;
-  const fmtLen = (mm, unit) => unit === "in" ? `${Number((mm / 25.4).toFixed(2))} in (${r1(mm)} mm)` : `${r1(mm)} mm`;
+  const fmtLen0 = (mm, unit) => unit === "in" ? `${Number((mm / 25.4).toFixed(2))} in (${r1(mm)} mm)` : `${r1(mm)} mm`, fmtLen = fmtLen0;
 
   const AXIAL = /\b(along|axial(ly)?|lengthwise|end[- ]to[- ]end|pull(s|ing|ed)?|tension|tug|yank|shock ?cord|push(es|ing|ed)? (down|on (the )?(end|top))|compress(ion|ed)?|squash|crush|straight (up|down)|vertical(ly)?|from (the )?(top|end)|up ?and ?down|downward|upward|thrust|ejection)\b/;
   const SIDE = /\b(side(ways|ways on)?|lateral(ly)?|bend(ing|s)?|across|perpendicular|transverse|horizontal(ly)?|land(s|ing)? on (its|the) side|knock(ed)?|sideload|side load|lever)\b/;
@@ -59,7 +59,7 @@
   const PART_WORDS = {
     nose: /\bnose( ?cone)?\b(?! weight)/, cap: /\b(bay )?cap\b|\blid\b|\bplug\b/, trans: /\btransitions?\b/,
     guide: /\b(fin )?alignment guide\b|\bfin guide\b|\bjig\b/, mark: /\bmarking ring\b|\bmark(ing)? ring\b/,
-    line: /\bline[- ]?(and[- ])?square\b|\bline guide\b/, cut: /\bcutting (guide|collar)\b|\bcut guide\b|\bcollar\b/, cg: /\b(cg|balance) stand\b/,
+    line: /\bline[- ]?(and[- ])?square\b|\bline guide\b/, motor: /\b(motor )?mount (alignment )?(jig|tool|guide)\b|\bjig\b|\b(plug|flange|guide sleeve)\b/, cut: /\bcutting (guide|collar)\b|\bcut guide\b|\bcollar\b/, cg: /\b(cg|balance) stand\b/,
   };
   const UNSUPPORTED = [
     [/\b(text|name|logo|letters?|lettering|engrav\w*|emboss\w*|words?|label it|initials|number on)\b/, "I can't add text or logos. Paint, a paint pen or a sticker works well on a printed part."],
@@ -152,6 +152,9 @@
       const w = PART_WORDS[o.kind];
       if (w && w.test(t) && !(mine && mine.test(t)) && o.kind !== ctx.kind) return { type: "other-part", key: o.key, name: o.name, text: `This chat changes the ${ctx.name}. To change the ${o.name}, open it and ask there.` };
     }
+
+    // ----- the motor mount jig: which body tube, which motor tube, and how snug
+    if (ctx.caps.mount) { const r = mountRequest(t, qs, ctx); if (r) return r; }
 
     // ----- loads (with a number) and strength questions
     const L = readLoad(t, qs);
@@ -312,9 +315,50 @@
     return { ...cant(`I didn't find a change I can make in that. ${HELP} If it's something to remember about this part, I can keep it as a note.`, chipsFor(ctx)), noteable: text };
   }
 
+  // "for BT-70", "24 mm motor tube", "motor tube 31.2 mm across", "it's too tight", "looser"
+  function mountRequest(t, qs, ctx) {
+    const M = ctx.caps.mount, ch = {};
+    const bt = /\bbt-?\s?(70|80)\b|\bt-?(70|80)\b/.exec(t);
+    if (bt) ch.body = "BT-" + (bt[1] || bt[2]);
+    else if (/\b(bt|body tube)\b/.test(t) && /\b(bigger|larger|wider|fatter)\b/.test(t)) ch.body = "BT-80";
+    else if (/\b(bt|body tube)\b/.test(t) && /\b(smaller|narrower|thinner|skinnier)\b/.test(t)) ch.body = "BT-70";
+    const motorWord = /\b(motor|mount|mmt|engine|inner tube|motor tube)\b/.test(t);
+    const odWord = /\b(od|outside|outer|across|diameter)\b/.test(t);
+    const sized = qs.filter(q => (q.kind === "len" || q.kind === "bare") && !(bt && t.slice(q.at - 3, q.at).includes("bt")) && !/^\s*(taller|shorter|longer|higher|thick|wide)/.test(t.slice(q.end, q.end + 10)));
+    const preset = sized.find(q => M.sizes.includes(String(q.v)) && (q.unit === "mm" || q.kind === "bare") && (motorWord || /^\s*(for|use|make it( for)?|switch to)\b/.test(t) || /^\s*(\d+)\s*(mm)?\s*$/.test(t)));
+    if (preset && !(odWord && motorWord && !M.sizes.includes(String(preset.v)))) { ch.mmt = String(preset.v); }
+    else if (motorWord && odWord && sized.length) { const q = sized[0], mm = q.kind === "len" ? q.val : q.v; ch.mmt = "custom"; ch.od = Math.round(mm * 100) / 100; }
+    else if (motorWord && /\b(bigger|larger|wider|fatter|smaller|narrower|thinner|skinnier)\b/.test(t) && !/\b(bore|hole|clearance)\b/.test(t)) {
+      const up = /\b(bigger|larger|wider|fatter)\b/.test(t), ods = M.sizes.map(k => M.odOf(k));
+      const j = up ? ods.findIndex(d => d > M.od + 0.01) : ods.map(d => d < M.od - 0.01).lastIndexOf(true);
+      if (j < 0) return cant(`It's already the ${up ? "biggest" : "smallest"} motor tube I have (${M.mmt} mm). For another size, say "motor tube 31 mm outside".`);
+      ch.mmt = M.sizes[j];
+    }
+    if ("body" in ch || "mmt" in ch) {
+      const body = ch.body || M.body, mmt = ch.mmt || M.mmt, od = ch.mmt === "custom" ? ch.od : ch.mmt ? null : M.od;
+      const why = M.whyNot(body, mmt, mmt === "custom" ? od : null);
+      if (why) return cant(why.replace(/^./, c => c.toUpperCase()) + " I left it as it is.");
+      if (body === M.body && (mmt === M.mmt && (mmt !== "custom" || Math.abs(od - M.od) < 0.01))) return { type: "info", text: `It's already for a ${body} with a ${mmt === "custom" ? M.od + " mm" : mmt + " mm"} motor tube.` };
+      return { type: "change", changes: ch, note: "" };
+    }
+    // fit words: the clearance is what makes it slide on
+    const d = ctx.caps.dims.find(x => x.id === "clearance");
+    const tight = /\b(too tight|tight|won'?t (go|slide|fit)|doesn'?t (go|slide|fit)|stuck|loosen|looser|bigger (bore|hole))\b/.test(t);
+    const loose = /\b(too loose|loose|wobbl\w*|rattl\w*|sloppy|tighter|snug(ger)?|smaller (bore|hole))\b/.test(t) && !/\blooser\b/.test(t);
+    if (d && (tight || loose) && !qs.some(q => q.kind === "len" || q.kind === "bare")) {
+      const v = Math.round((d.cur + (tight && !/\btighter\b/.test(t) ? 0.1 : -0.1)) * 100) / 100;
+      if (v < d.min - 1e-9 || v > d.max + 1e-9) return cant(`The clearance is ${d.cur} mm already; ${v < d.min ? "tighter than " + d.min : "looser than " + d.max} mm won't work. ${v < d.min ? "Wrap a turn of tape round the motor tube instead." : "Check the motor tube's size; sand the bore if it's only a little tight."}`);
+      return { type: "change", changes: { dims: { clearance: v } }, note: tight && !/\btighter\b/.test(t) ? "Looser by 0.1 mm each side." : "Snugger by 0.1 mm each side." };
+    }
+    if (/\b(bore|hole)\b/.test(t)) return { type: "info", text: `The hole is sized from the motor tube (${M.od} mm across) plus the clearance (${d ? d.cur : 0.25} mm each side). Tell me the motor tube's size ("motor tube 31 mm outside") or the clearance ("clearance 0.3 mm").`, chips: ["Clearance 0.3 mm", "It's too tight"] };
+    return null;
+  }
+
   // a size: absolute ("40 mm"), relative ("5 mm longer", "+5"), or ask for the number
   function dimChange(d, t, qs, ctx) {
     if (!d) return cant("I lost track of which size that was. Ask again with the size's name.");
+    if (d.mm) ctx = { ...ctx, unit: "mm" };                 // fit sizes (clearance) are always in millimetres
+    const fmtLen = (mm, unit) => d.mm ? `${Math.round(mm * 100) / 100} mm` : fmtLen0(mm, unit);
     const q = qs.find(q => q.kind === "len" || q.kind === "bare");
     const plus = /(^|\s)\+\s*\d/.test(t), minus = /(^|\s)[-−]\s*\d/.test(t);
     const more = plus || ctx.rel === "more" || /\b(longer|taller|wider|bigger|larger|deeper|thicker|more|increase|add)\b/.test(t), less = minus || ctx.rel === "less" || /\b(shorter|smaller|narrower|shallower|thinner|less|reduce|decrease)\b/.test(t);
@@ -330,7 +374,7 @@
     if (q.kind === "bare" && !rel && (v < d.min || v > d.max) && q.v >= d.min && q.v <= d.max) { v = q.v; note = `I read ${q.v} as millimetres.`; }
     v = Math.round(v * 100) / 100;
     if (v < d.min - 1e-9 || v > d.max + 1e-9) return cant(`The ${d.label} can be ${fmtLen(d.min, ctx.unit)} to ${fmtLen(d.max, ctx.unit)} on this part; ${fmtLen(v, ctx.unit)} is outside that${d.why ? ": " + d.why : ""}.`);
-    if (Math.abs(v - d.cur) < 0.05) return { type: "info", text: `The ${d.label} is already ${fmtLen(d.cur, ctx.unit)}.` };
+    if (Math.abs(v - d.cur) < (d.mm ? 0.005 : 0.05)) return { type: "info", text: `The ${d.label} is already ${fmtLen(d.cur, ctx.unit)}.` };
     return { type: "change", changes: { dims: { [d.id]: v } }, note };
   }
 

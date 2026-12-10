@@ -330,6 +330,34 @@
     return { tris: extrude(poly, depth), info: { height: depth, width: W0, ridge: top, standHeight: H }, outline: poly };
   }
 
+  // Motor mount alignment jig: a plug that slips into the back of the body tube, a flange that sits flat
+  // on the tube's end (so it is square), and a guide sleeve on the axis that holds the motor tube. While
+  // the forward centering ring's glue sets, the motor tube is held exactly on the body tube's axis.
+  // Printed flange down: every wall rises straight up. Radii in mm; clearance is per side.
+  //   o: { bodyIR, bodyOR, mmtR, clearance = 0.25, plug = 10, height = 30, wall = 2.4, flange = 3, preview }
+  // Returns null info.error (and no mesh) when the motor tube can't fit.
+  const MOTOR_JIG = { clearance: 0.25, plug: 10, height: 30, wall: 2.4, flange: 3, plugWall: 2, lip: 3, minRing: 10 };
+  function motorJigFit(bodyIR, mmtR, c = MOTOR_JIG.clearance, wall = MOTOR_JIG.wall) {
+    const ring = bodyIR - mmtR;                                   // centering ring width
+    if (!(mmtR > 3)) return { ok: false, ring, why: "a motor tube that small isn't a size I know" };
+    if (ring < MOTOR_JIG.minRing) return { ok: false, ring, why: ring <= 0 ? "it's wider than the inside of the tube" : `the centering rings would be only ${r1(ring)} mm wide; under ${MOTOR_JIG.minRing} mm they are too thin to cut and glue well` };
+    const gap = (bodyIR - c - MOTOR_JIG.plugWall) - (mmtR + c + wall);
+    if (gap < 1) return { ok: false, ring, why: "the guide sleeve wouldn't fit inside the plug" };
+    return { ok: true, ring };
+  }
+  function motorJig(o) {
+    const J = { ...MOTOR_JIG }, c = o.clearance ?? J.clearance, wall = o.wall ?? J.wall, tf = o.flange ?? J.flange;
+    const fit = motorJigFit(o.bodyIR, o.mmtR, c, wall);
+    if (!fit.ok) return { tris: [], info: { error: fit.why, ring: fit.ring } };
+    const rb = o.mmtR + c, rh = rb + wall, Rp = o.bodyIR - c, Rpi = Rp - J.plugWall, Rf = o.bodyOR + J.lip;
+    const Hp = tf + (o.plug ?? J.plug), H = Math.max(o.height ?? J.height, tf + 5);
+    const ch = 0.6;                                               // lead-in chamfers: plug tip, both bore ends
+    const prof = [{ r: rb + ch, z: 0 }, { r: Rf, z: 0 }, { r: Rf, z: tf }, { r: Rp, z: tf }, { r: Rp, z: Hp - ch }, { r: Rp - ch, z: Hp },
+      { r: Rpi, z: Hp }, { r: Rpi, z: tf }, { r: rh, z: tf }, { r: rh, z: H }, { r: rb + ch, z: H }, { r: rb, z: H - ch }, { r: rb, z: ch }];
+    return { tris: sweep(prof, angles(o.preview ? 60 : 240)),
+      info: { height: H, diameter: 2 * Rf, bore: 2 * rb, plugD: 2 * Rp, plugLen: Hp - tf, flange: tf, wall, clearance: c, ring: fit.ring, sleeveIn: H - tf }, section: prof };
+  }
+
   // ---------------------------------------------------------------- files
   function stl(tris, name = "part") {
     const buf = new ArrayBuffer(84 + 50 * tris.length), dv = new DataView(buf);
@@ -434,7 +462,7 @@
     return { triangles: tris.length, degenerate, open, dup, volume: volumeOf(tris) };
   }
 
-  const api = { sweep, angles, groove, ogive, nose, bayCap, transition, finGuide, markRing, lineGuide, cutGuide, cgStand, extrude, triangulate, stl, zip, threemf, ribber, check, volumeOf, bounds, BAY };
+  const api = { sweep, angles, groove, ogive, nose, bayCap, transition, finGuide, markRing, lineGuide, cutGuide, cgStand, motorJig, motorJigFit, MOTOR_JIG, extrude, triangulate, stl, zip, threemf, ribber, check, volumeOf, bounds, BAY };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Print3D = api;
 })(typeof window !== "undefined" ? window : globalThis);

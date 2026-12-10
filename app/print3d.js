@@ -666,6 +666,146 @@
     return item;
   }
 
+  // Motor mount alignment jig: holds the motor tube on the body tube's axis while the rings are glued.
+  // Body tubes as the Build tab has them (outside diameter, wall); motor tubes: BT-20, BT-50 and the 29 mm
+  // mount from the Build tab, and a typical 38 mm motor tube (LOC / Apogee, 40.6 mm across).
+  const MJ_BODY = { "BT-80": { od: 66.04, wall: 0.53 }, "BT-70": { od: 56.32, wall: 0.47 } };
+  const MJ_MMT = { 18: { od: 18.73, name: "BT-20" }, 24: { od: 24.8, name: "BT-50" }, 29: { od: 30.7, name: "29 mm mount tube" }, 38: { od: 40.64, name: "38 mm motor tube" } };
+  const MJ_SIZES = ["18", "24", "29", "38"];
+  const mjBodyIR = (b) => MJ_BODY[b].od / 2 - MJ_BODY[b].wall;
+  const mjOD = (mm) => mm.mmt === "custom" ? mm.od : MJ_MMT[mm.mmt].od;
+  const mjMmtLabel = (mm) => mm.mmt === "custom" ? `${fmt(mm.od, 2)} mm motor tube` : `${mm.mmt} mm motor tube`;
+  // why a body and motor tube pair can't make a jig, or null when it can
+  const mjWhyNot = (body, mmt, od, c, wall) => {
+    if (!MJ_BODY[body]) return `I only know BT-80 and BT-70 body tubes.`;
+    const d = mmt === "custom" ? od : (MJ_MMT[mmt] || {}).od;
+    if (!(d > 0)) return `pick a motor tube size: 18, 24, 29 or 38 mm.`;
+    if (d < 8 || d > 60) return `a ${fmt(d, 2)} mm motor tube isn't a size I'll make (8 to 60 mm across).`;
+    const f = G.motorJigFit(mjBodyIR(body), d / 2, c, wall);
+    return f.ok ? null : `A ${mmt === "custom" ? fmt(d, 2) + " mm" : mmt + " mm"} motor tube doesn't fit a ${body}: ${f.why}.`;
+  };
+  let mjFocus = null, mjMsg = "";
+  function motorCard() {
+    const tubes = W().parts().filter(p => p.type === "BodyTube");
+    if (!tubes.length) return null;
+    // the rocket's own motor mount, its tube and its centering rings, for the defaults and the how-to
+    const mount = W().parts().find(p => p.type === "InnerTube" && p.motor_mount);
+    const mTube = mount && vc(mount.parent), mv = mount && vc(mount.id);
+    const host = mount ? mount.id : firstStage(), md = modsOf("motor", host);
+    const near = (a, b, tol) => Math.abs(a - b) < tol;
+    const rBody = mTube && mTube.type === "BodyTube" ? Object.keys(MJ_BODY).find(k => near(2 * mTube.outer_radius_mm, MJ_BODY[k].od, 0.6)) : null;
+    const rMmt = mount ? (MJ_SIZES.find(k => near(2 * mount.outer_radius_mm, MJ_MMT[k].od, 0.6)) || "custom") : null;
+    const base = { body: rBody || (tubes.some(t => near(2 * t.outer_radius_mm, 66.04, 0.6)) ? "BT-80" : "BT-70"), mmt: rMmt || "29", od: mount ? r1(2 * mount.outer_radius_mm * 100) / 100 : 30.7 };
+    if (base.mmt === "custom" && mjWhyNot(base.body, "custom", base.od)) Object.assign(base, { mmt: "29", od: 30.7 });
+    // where the rings go on the rocket (only when the jig is for the rocket's own tubes)
+    let place = null;
+    if (mv && mTube && mTube.x_mm != null && mv.x_mm != null) {
+      const tubeEnd = mTube.x_mm + mTube.length_mm, mountEnd = mv.x_mm + mv.length_mm;
+      const rings = view().components.filter(c => c.type === "CenteringRing" && c.parent === mTube.id && c.x_mm != null).sort((a, b) => a.x_mm - b.x_mm);
+      if (rings.length >= 2) place = { fwdOnMmt: mountEnd - (rings[0].x_mm + rings[0].length_mm), aftOnMmt: mountEnd - (rings[rings.length - 1].x_mm + rings[rings.length - 1].length_mm),
+        fwdIn: tubeEnd - (rings[0].x_mm + rings[0].length_mm), aftIn: tubeEnd - (rings[rings.length - 1].x_mm + rings[rings.length - 1].length_mm), over: mountEnd - tubeEnd, tube: mTube.name };
+    }
+    const cur = (mm) => ({ body: mm.body || base.body, mmt: mm.mmt || base.mmt, od: mm.mmt === "custom" ? mm.od : mm.mmt ? MJ_MMT[mm.mmt].od : base.mmt === "custom" ? base.od : MJ_MMT[base.mmt].od });
+    const hMax = (mm) => { const s = cur(mm); return place && s.body === rBody && s.mmt === rMmt ? Math.max(15, Math.min(80, Math.floor(place.fwdIn - 5))) : 80; };
+    const optsOf = (mm) => { const s = cur(mm), d = mm.dims || {}, B = MJ_BODY[s.body];
+      return { bodyIR: mjBodyIR(s.body), bodyOR: B.od / 2, mmtR: mjOD(s) / 2, clearance: d.clearance ?? G.MOTOR_JIG.clearance, plug: d.plug ?? G.MOTOR_JIG.plug,
+        height: Math.min(d.height ?? G.MOTOR_JIG.height, hMax(mm)), wall: mm.wall ?? G.MOTOR_JIG.wall, flange: d.flange ?? G.MOTOR_JIG.flange }; };
+    let md0 = md;
+    if (G.motorJig({ ...optsOf(md), preview: true }).info.error) { md0 = { ...md }; delete md0.body; delete md0.mmt; delete md0.od; }   // a saved size that no longer fits
+    const S0 = cur(md0), o = optsOf(md0), g = G.motorJig(o);
+    const prevOf = (mm) => G.motorJig({ ...optsOf(mm), preview: true }).tris, prev = prevOf(md0);
+    const onRocket = place && S0.body === rBody && S0.mmt === rMmt;
+    const out = toolCard(`Motor mount alignment jig: ${S0.body}, ${mjMmtLabel(S0)}`,
+      `Plugs into the back of the ${S0.body} and holds the motor tube on its centre line while the rings are glued, ${size3(g.tris)}, prints flange down`);
+    out.append(mjPicker(md0, S0, base, host));
+    out.append(viewer(prev, "motor mount jig"));
+    const plugDim = [[-(o.bodyIR - o.clearance) - 6, g.info.flange + g.info.plugLen, -(o.bodyIR - o.clearance) - 6, g.info.flange, `plug ${L(g.info.plugLen)}`]];
+    out.append(sectionSketch(g.section, plugDim));
+    out.append(facts([
+      ["Holds a motor tube", `${fmt(mjOD(S0), 2)} mm across (hole ${fmt(g.info.bore, 2)} mm)`],
+      [`Plug, into the ${S0.body}`, `${fmt(g.info.plugD, 2)} mm across (tube inside ${fmt(2 * o.bodyIR, 2)} mm)`],
+      ["Clearance", `${fmt(g.info.clearance, 2)} mm each side`],
+      ["Centering rings", `${L(g.info.ring, 1)} wide`],
+    ]));
+    out.append(whyBox(`If the motor tube sits even a little off centre or tilted, the motor pushes the rocket off to one side: it arcs over, loses height, and lands farther away. The rings alone can let the tube shift while the glue is wet; this jig pins its back end on the body tube's centre line, and its flat flange keeps it square.`,
+      `It only does its job while the glue sets, so it's reusable: print one and keep it for repairs and the next rocket.`));
+    const steps = [
+      `Dry fit first: slide the jig onto the back of the motor tube, then push its plug into the back of the ${S0.body} until the flange sits flat on the tube's end. It should slide in with no wobble. If it's tight or loose, change the clearance above.`,
+      place && onRocket ? `Mark the motor tube: the forward ring goes ${L(place.fwdOnMmt)} from its back end, the aft ring ${L(place.aftOnMmt)} (the back of each ring).` : `Mark where each centering ring goes on the motor tube (the Build tab shows the positions).`,
+      `Glue the forward ring onto the motor tube at its mark and let it dry.`,
+      `Spread glue inside the ${S0.body} where the forward ring will sit${place && onRocket ? ` (${L(place.fwdIn)} in from the back)` : ""}, using a long stick. Slide the motor tube in, then right away push the jig over the motor tube and into the tube until the flange is flat.`,
+      `Stand the tube upright on the jig's flange and leave it until the glue is hard.`,
+      `Pull the jig off. Glue the aft ring in${place && onRocket ? ` ${L(place.aftIn)} from the back` : ""}: the motor tube is already centred, so it just fills the gap.`,
+    ];
+    out.append(howTo("How to use it", steps));
+    const item = {
+      key: "motor", kind: "motor", group: "tool", name: "motor mount jig", host, title: "Motor mount jig", sub: `${S0.body}, ${S0.mmt === "custom" ? fmt(S0.od, 1) + " mm" : S0.mmt + " mm"} tube`, preview: prev, el: out,
+      set0: { infill: 0.2 }, prev: prevOf, gkey: (mm) => JSON.stringify(optsOf(mm)), full: (mm) => G.motorJig(optsOf(mm)).tris,
+      caps: (mm) => { const q = optsOf(mm), s = cur(mm); return { shell: false, wall: { cur: q.wall, min: 1.6, max: 4, step: 0.4, label: "guide sleeve wall" }, ribs: null, fillet: null, mouth: null,
+        dims: [{ id: "height", label: "height", words: /^(?!.*\b(plug|flange|clearance)\b).*\b(height|tall(er)?|higher|shorter|sleeve|guide)\b/, cur: q.height, min: Math.min(15, hMax(mm)), max: hMax(mm), why: hMax(mm) < 80 ? "the sleeve has to stop short of the forward ring" : "longer than that doesn't hold it straighter" },
+          { id: "plug", label: "plug length", words: /\bplug\b/, cur: q.plug, min: 5, max: 25 },
+          { id: "flange", label: "flange thickness", words: /\bflange\b/, cur: q.flange, min: 2, max: 6 },
+          { id: "clearance", label: "clearance", mm: true, words: /\b(clearance|tolerance|play|gap)\b/, cur: q.clearance, min: 0.05, max: 0.8, why: "less won't slide on, more lets it wobble" }],
+        mount: { body: s.body, mmt: s.mmt, od: mjOD(s), sizes: MJ_SIZES, odOf: (k) => MJ_MMT[k].od, bodies: Object.keys(MJ_BODY), whyNot: (b, m, d) => mjWhyNot(b, m, d, q.clearance, q.wall) } }; },
+      region: (z) => z < o.flange ? "in the flange" : "in the plug and guide sleeve", orient: "flange down", orientWhy: "Flange down, the plug and the guide sleeve rise straight up from it, so nothing overhangs, and the face that sits on the tube's end is the flat bottom: the flattest face a printer makes.",
+      fit: [`The bore and the plug are ${fmt(o.clearance, 2)} mm bigger (or smaller) each side than the tubes, so it slides on. Snug but loose enough to pull off: if it's tight, sand lightly or ask for clearance ${fmt(o.clearance + 0.1, 2)} mm; if it wobbles, ask for ${fmt(Math.max(0.05, o.clearance - 0.1), 2)} mm.`,
+        `If your motor tube has an engine hook, fit the jig before the hook goes on, or file a notch in the sleeve for it.`],
+      fileBase: `motor mount jig ${S0.body} ${S0.mmt === "custom" ? fmt(S0.od, 1) : S0.mmt} mm`, fixes: () => [], sketch: () => sectionSketch(g.section, plugDim),
+    };
+    finish(item);
+    return item;
+  }
+  // The size switch: body tube and motor tube, plus the clearance. Each click is one undo step.
+  function mjPicker(md, S0, base, host) {
+    const box = h("div", "mj"), status = h("p", "mj-msg"); status.setAttribute("role", "status"); status.id = "mj-status";
+    status.textContent = mjMsg; mjMsg = "";
+    const c0 = (md.dims && md.dims.clearance) ?? G.MOTOR_JIG.clearance, w0 = md.wall ?? G.MOTOR_JIG.wall;
+    const setTo = (next, focus) => {
+      const why = mjWhyNot(next.body, next.mmt, next.od, c0, w0);
+      if (why) { status.textContent = why; return; }
+      const m = { ...md, body: next.body, mmt: next.mmt };
+      if (next.mmt === "custom") m.od = next.od; else delete m.od;
+      if (m.body === base.body && m.mmt === base.mmt && (m.mmt !== "custom" || m.od === base.od)) { delete m.body; delete m.mmt; delete m.od; }
+      mjFocus = focus;
+      if (JSON.stringify(m) === JSON.stringify(md)) { render(); return; }
+      commit(() => setMods("motor", host, m));
+    };
+    const group = (label, id, opts, curV, onPick) => {
+      const lab = h("span", "mj-lab", label); lab.id = "mj-" + id;
+      const seg = h("div", "seg mj-seg"); seg.setAttribute("role", "group"); seg.setAttribute("aria-labelledby", lab.id);
+      for (const [v, text, why] of opts) {
+        const b = button(text, "", () => onPick(v));
+        b.dataset.mj = id + ":" + v; b.setAttribute("aria-pressed", String(v === curV));
+        if (why) { b.setAttribute("aria-disabled", "true"); b.title = why; b.setAttribute("aria-describedby", status.id); }
+        seg.append(b);
+      }
+      return h("div", "mj-row", lab, seg);
+    };
+    box.append(group("Body tube", "body", Object.keys(MJ_BODY).map(k => [k, k, mjWhyNot(k, S0.mmt, S0.od, c0, w0)]), S0.body,
+      (v) => setTo({ ...S0, body: v }, `[data-mj="body:${v}"]`)));
+    box.append(group("Motor size (mm)", "mmt", [...MJ_SIZES.map(k => [k, k, mjWhyNot(S0.body, k, null, c0, w0)]), ["custom", "Other", null]], S0.mmt,
+      (v) => v === "custom" ? setTo({ ...S0, mmt: "custom", od: S0.mmt === "custom" ? S0.od : r1(mjOD(S0) * 100) / 100 }, `#mj-od`) : setTo({ ...S0, mmt: v }, `[data-mj="mmt:${v}"]`)));
+    const fields = h("div", "mj-fields");
+    if (S0.mmt === "custom") {
+      const f = h("label", "fld", "Motor tube outside diameter"), bx = h("span", "box"), inp = h("input"); inp.type = "number"; inp.id = "mj-od"; inp.min = 8; inp.max = 60; inp.step = 0.05; inp.value = S0.od; inp.inputMode = "decimal";
+      bx.append(inp, h("span", "", "mm")); f.append(bx, h("span", "hint", "Measure it with calipers."));
+      inp.addEventListener("change", () => { const v = Number(inp.value); if (!(v > 0)) { status.textContent = "Type the motor tube's outside diameter in mm."; return; } setTo({ ...S0, mmt: "custom", od: r1(v * 100) / 100 }, "#mj-od"); });
+      fields.append(f);
+    }
+    const f2 = h("label", "fld", "Clearance each side"), bx2 = h("span", "box"), cl = h("input"); cl.type = "number"; cl.id = "mj-clear"; cl.min = 0.05; cl.max = 0.8; cl.step = 0.05; cl.value = c0; cl.inputMode = "decimal";
+    bx2.append(cl, h("span", "", "mm")); f2.append(bx2, h("span", "hint", `${G.MOTOR_JIG.clearance} mm slides on most printers. More if it's tight, less if it wobbles.`));
+    cl.addEventListener("change", () => {
+      const v = Math.round(Number(cl.value) * 100) / 100;
+      if (!(v >= 0.05 && v <= 0.8)) { status.textContent = "Clearance can be 0.05 to 0.8 mm: less won't slide on, more lets it wobble."; cl.value = c0; return; }
+      const why = mjWhyNot(S0.body, S0.mmt, S0.od, v, w0); if (why) { status.textContent = why; cl.value = c0; return; }
+      mjFocus = "#mj-clear";
+      commit(() => { const m = { ...md, dims: { ...(md.dims || {}), clearance: v } }; if (v === G.MOTOR_JIG.clearance) delete m.dims.clearance; if (!Object.keys(m.dims).length) delete m.dims; setMods("motor", host, m); });
+    });
+    fields.append(f2);
+    box.append(fields, status);
+    return box;
+  }
+
   // CG balance stand, with where the rocket should balance.
   function cgCard() {
     const s = view().summary;
@@ -1031,6 +1171,7 @@
     const caps = item.caps(modsOf(item.key, item.host));
     if (item.kind === "trans") return ["Add structural support to the transition to support 30 N of force", "Add 4 ribs", "Will it hold 30 N sideways?"];
     if (item.kind === "nose") return ["Add 4 ribs inside the shoulder", "Print it without supports", "How strong is it?"];
+    if (item.kind === "motor") return [`For ${caps.mount.body === "BT-80" ? "BT-70" : "BT-80"}`, "Clearance 0.3 mm", "Make it 5 mm taller", "Note: print two of these"];
     return [caps.wall ? "Make it thicker" : "More infill", caps.dims[0] ? `Make the ${caps.dims[0].label} bigger` : "How strong is it?", "Note: print two of these"];
   }
   function chipEl(item, c) {
@@ -1076,6 +1217,8 @@
     if ("fillet" in ch) { if (ch.fillet) out.fillet = ch.fillet; else delete out.fillet; }
     if ("mouth" in ch) { if (ch.mouth === 0) out.mouth = 0; else delete out.mouth; }
     if ("flip" in ch) out.flip = ch.flip;
+    if ("body" in ch) out.body = ch.body;
+    if ("mmt" in ch) { out.mmt = ch.mmt; if (ch.mmt === "custom") out.od = ch.od; else delete out.od; }
     if (ch.set) out.set = { ...(out.set || {}), ...ch.set };
     if (ch.dims) out.dims = { ...(out.dims || {}), ...ch.dims };
     return out;
@@ -1089,7 +1232,9 @@
     if (cb.fillet) add("Fillets", before.fillet ? `${before.fillet} mm` : "none", after.fillet ? `${after.fillet} mm` : "none");
     if (cb.mouth) add("Bay mouth", (before.mouth ?? 5) === 0 ? "on the bed" : "5 mm up", (after.mouth ?? 5) === 0 ? "on the bed" : "5 mm up");
     if (before.flip !== after.flip && item.canFlip) add("On the bed", "as before", "flipped over");
-    for (const d of cb.dims) { const e = ca.dims.find(x => x.id === d.id); if (e) add(d.label[0].toUpperCase() + d.label.slice(1), L(d.cur), L(e.cur)); }
+    if (cb.mount && ca.mount) { add("Body tube", cb.mount.body, ca.mount.body); add("Motor tube", `${fmt(cb.mount.od, 2)} mm`, `${fmt(ca.mount.od, 2)} mm`); }
+    const dimTxt = (d, v) => d.mm ? `${fmt(v, 2)} mm` : L(v);
+    for (const d of cb.dims) { const e = ca.dims.find(x => x.id === d.id); if (e) add(d.label[0].toUpperCase() + d.label.slice(1), dimTxt(d, d.cur), dimTxt(d, e.cur)); }
     add("Walls (perimeters)", String(sb.walls), String(sa.walls));
     add("Infill", `${Math.round(sb.infill * 100)}%`, `${Math.round(sa.infill * 100)}%`);
     add("Layer height", `${sb.layer} mm`, `${sa.layer} mm`);
@@ -1243,8 +1388,10 @@
     if ("fillet" in ch) parts.push(ch.fillet ? `${ch.fillet} mm fillets inside, where the shoulder${item.kind === "nose" ? " and the bay tube meet the bulkhead" : "s meet the body"} (45°, so they print without support)` : "no fillets");
     if ("mouth" in ch) parts.push(ch.mouth === 0 ? "the bay mouth on the bed, so the bay tube no longer starts in mid-air" : "the bay mouth back 5 mm up");
     if ("flip" in ch) parts.push("the other end on the bed");
+    if ("body" in ch) parts.push(`sized for a ${ch.body}`);
+    if ("mmt" in ch) parts.push(ch.mmt === "custom" ? `a ${fmt(ch.od, 2)} mm motor tube` : `a ${ch.mmt} mm motor tube`);
     if (ch.set) for (const [k, v] of Object.entries(ch.set)) parts.push(k === "walls" ? `${v} perimeters` : k === "infill" ? `${Math.round(v * 100)}% infill` : k === "layer" ? `${v} mm layers` : k === "supports" ? `supports ${SUP_NAME[v].toLowerCase()}` : `${k} ${v}`);
-    if (ch.dims) for (const [k, v] of Object.entries(ch.dims)) { const d = caps.dims.find(x => x.id === k); parts.push(`${d ? d.label : k} ${L(v)}`); }
+    if (ch.dims) for (const [k, v] of Object.entries(ch.dims)) { const d = caps.dims.find(x => x.id === k); parts.push(`${d ? d.label : k} ${d && d.mm ? fmt(v, 2) + " mm" : L(v)}`); }
     let extra = "";
     if (ch.set && ch.set.infill != null && caps.shell) extra = " This part is nearly all wall, so infill only fills the few solid spots.";
     if ("mouth" in ch && ch.mouth === 0) { after.set = { ...(after.set || {}), supports: "off" }; extra += " Supports are off now: nothing else needs them."; }
@@ -1351,12 +1498,13 @@
     for (const t of parts.filter(p => p.type === "Transition")) built.push(transCard(t));
     // tools for building: marking ring and line guide for each fin set, alignment guide, cutting guides, CG stand
     for (const f of parts.filter(isFins)) for (const mk of [markCard, lineCard, guideCard]) { const g = mk(f); if (g) built.push(g); }
-    for (const mk of [cutCard, cgCard]) { const g = mk(); if (g) built.push(g); }
+    for (const mk of [motorCard, cutCard, cgCard]) { const g = mk(); if (g) built.push(g); }
     if (!built.some(x => x.key === selKey)) selKey = built.length ? built[0].key : null;
     $("print-picker").replaceChildren(...(built.length ? [picker()] : [h("p", "note", "Nothing to print yet. Add a nose cone, transitions or fins on the Build tab (or start from the team rocket).")]));
     showSelected();
     updateAll();
     window.scrollTo(0, scroll);
+    if (mjFocus) { const e = document.querySelector("#print-list " + mjFocus); mjFocus = null; if (e) e.focus({ preventScroll: true }); }
   }
   addEventListener("builder-updated", () => render());
   $("print-material").value = prefs.material;
