@@ -59,7 +59,7 @@
   const PART_WORDS = {
     nose: /\bnose( ?cone)?\b(?! weight)/, cap: /\b(bay )?cap\b|\blid\b|\bplug\b/, trans: /\btransitions?\b/,
     guide: /\b(fin )?alignment guide\b|\bfin guide\b|\bjig\b/, mark: /\bmarking ring\b|\bmark(ing)? ring\b/,
-    line: /\bline[- ]?(and[- ])?square\b|\bline guide\b/, motor: /\b(motor )?mount (alignment )?(jig|tool|guide)\b|\bjig\b|\b(plug|flange|guide sleeve)\b/, cut: /\bcutting (guide|collar)\b|\bcut guide\b|\bcollar\b/, cg: /\b(cg|balance) stand\b/,
+    line: /\bline[- ]?(and[- ])?square\b|\bline guide\b/, motor: /\b(motor )?mount (alignment )?(jig|tool|guide)\b|\b(ring )?(gluing )?jig\b|\bend stop\b/, cut: /\bcutting (guide|collar)\b|\bcut guide\b|\bcollar\b/, cg: /\b(cg|balance) stand\b/,
   };
   const UNSUPPORTED = [
     [/\b(text|name|logo|letters?|lettering|engrav\w*|emboss\w*|words?|label it|initials|number on)\b/, "I can't add text or logos. Paint, a paint pen or a sticker works well on a printed part."],
@@ -341,6 +341,9 @@
       if (body === M.body && (mmt === M.mmt && (mmt !== "custom" || Math.abs(od - M.od) < 0.01))) return { type: "info", text: `It's already for a ${body} with a ${mmt === "custom" ? M.od + " mm" : mmt + " mm"} motor tube.` };
       return { type: "change", changes: ch, note: "" };
     }
+    // the glue relief beside each slot ("glue relief 3 mm" starts with "glue", so it isn't a note)
+    const rel = ctx.caps.dims.find(x => x.id === "relief");
+    if (rel && rel.words.test(t)) return dimChange(rel, t, qs, ctx);
     // fit words: the clearance is what makes it slide on
     const d = ctx.caps.dims.find(x => x.id === "clearance");
     const tight = /\b(too tight|tight|won'?t (go|slide|fit)|doesn'?t (go|slide|fit)|stuck|loosen|looser|bigger (bore|hole))\b/.test(t);

@@ -435,9 +435,11 @@
   .mj-seg button { min-width: 2.75rem; }
   .mj-seg button[aria-disabled="true"] { color: var(--muted); text-decoration: line-through; cursor: not-allowed; }
   .mj-seg button[aria-disabled="true"]:hover { background: transparent !important; }
-  .mj-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 0.75rem 1rem; max-width: 30rem; }
+  .mj-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 0.75rem 1rem; max-width: 38rem; }
   .mj-msg { margin: 0; font-size: 0.875rem; line-height: 1.45; color: var(--bad); }
   .mj-msg:empty { display: none; }
+  .wood.print > .sketch-wrap.jig { grid-column: 1 / -1; }
+  .sketch-wrap.jig .sketch { max-width: 44rem; max-height: 30rem; margin: 0 auto; }
   @media print { .mj { display: none !important; } }
   /* paper from the 3D print tab: the tab without its controls, or one part's drawing ("Print drawing") */
   @media print {
@@ -768,7 +770,7 @@
     <div class="card panel-pad">
       <h2>3D-printed parts</h2>
       <p class="note">A nose cone with a screw-in weight bay and transitions for your rocket, plus shop tools that help you build it straight. Use puts a part on the rocket straight away; Undo on the Build tab brings yours back.</p>
-      <details class="more"><summary>About the printer files</summary><p class="note">3MF and STL, in millimetres, each standing the way it prints, sized for a 250 mm bed (Bambu, Prusa, Ender). The 3MF also carries the print settings for PrusaSlicer; every part shows the settings to use in any slicer. The tools are a fin-line marking ring, a line-and-square guide, fin alignment guides, tube cutting guides and a CG balance stand.</p></details>
+      <details class="more"><summary>About the printer files</summary><p class="note">3MF and STL, in millimetres, each standing the way it prints, sized for a 250 mm bed (Bambu, Prusa, Ender). The 3MF also carries the print settings for PrusaSlicer; every part shows the settings to use in any slicer. The tools are a fin-line marking ring, a line-and-square guide, fin alignment guides, a ring gluing jig for the motor mount, tube cutting guides and a CG balance stand.</p></details>
       <div class="form">
         <label class="fld">Filament<span class="box"><select id="print-material"><option value="PLA">PLA (1.24 g/cm³)</option><option value="PETG">PETG (1.27 g/cm³)</option><option value="ABS">ABS / ASA (1.05 g/cm³)</option></select></span>
           <span class="hint">Weights are worked out from the model's volume printed solid (thin walls print solid).</span></label>

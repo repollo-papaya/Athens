@@ -330,32 +330,103 @@
     return { tris: extrude(poly, depth), info: { height: depth, width: W0, ridge: top, standHeight: H }, outline: poly };
   }
 
-  // Motor mount alignment jig: a plug that slips into the back of the body tube, a flange that sits flat
-  // on the tube's end (so it is square), and a guide sleeve on the axis that holds the motor tube. While
-  // the forward centering ring's glue sets, the motor tube is held exactly on the body tube's axis.
-  // Printed flange down: every wall rises straight up. Radii in mm; clearance is per side.
-  //   o: { bodyIR, bodyOR, mmtR, clearance = 0.25, plug = 10, height = 30, wall = 2.4, flange = 3, preview }
-  // Returns null info.error (and no mesh) when the motor tube can't fit.
-  const MOTOR_JIG = { clearance: 0.25, plug: 10, height: 30, wall: 2.4, flange: 3, plugWall: 2, lip: 3, minRing: 10 };
-  function motorJigFit(bodyIR, mmtR, c = MOTOR_JIG.clearance, wall = MOTOR_JIG.wall) {
+  // Ring gluing jig for the motor mount. The motor tube lies in a half-round channel along x; each
+  // centering ring slides over the tube and stands upright in a thin slot whose half-round bottom is
+  // centred on the channel's axis, so the ring sits square to the tube and centred on it while the glue
+  // cures. An end stop at x = 0 puts the tube's back end at a known place (the datum). Beside each slot
+  // the channel is cut wider (glue relief), so a fillet round the ring/tube joint can't glue the jig on.
+  // Printed base down: the channel and slots open upward, every other face is vertical: no supports.
+  // Built as cross-section cells (y-z) switched on and off along x, so it is one watertight solid.
+  //   o: { ringR, tubeR, clearance, thick, aft, fwd (ring back faces from the tube's back end), wall, relief, maxLen, preview }
+  const MOTOR_JIG = { clearance: 0.25, thick: 3, wall: 4, relief: 2.5, floor: 2.5, side: 4, stop: 4, tail: 6, spine: 2, minRing: 10, maxLen: 240 };
+  function motorJigFit(bodyIR, mmtR) {
     const ring = bodyIR - mmtR;                                   // centering ring width
     if (!(mmtR > 3)) return { ok: false, ring, why: "a motor tube that small isn't a size I know" };
     if (ring < MOTOR_JIG.minRing) return { ok: false, ring, why: ring <= 0 ? "it's wider than the inside of the tube" : `the centering rings would be only ${r1(ring)} mm wide; under ${MOTOR_JIG.minRing} mm they are too thin to cut and glue well` };
-    const gap = (bodyIR - c - MOTOR_JIG.plugWall) - (mmtR + c + wall);
-    if (gap < 1) return { ok: false, ring, why: "the guide sleeve wouldn't fit inside the plug" };
     return { ok: true, ring };
   }
+  function motorJigPlan(o) {
+    const J = MOTOR_JIG, c = o.clearance ?? J.clearance, t = o.thick ?? J.thick, wt = o.wall ?? J.wall, g = o.relief ?? J.relief;
+    const fit = motorJigFit(o.ringR, o.tubeR);
+    if (!fit.ok) return { error: fit.why, ring: fit.ring };
+    const a = o.tubeR + c, a2 = a + g, b = o.ringR + c, sh = a2 + J.spine, Wh = b + J.side, zA = b + J.floor;
+    const aft = o.aft, fwd = o.fwd;
+    if (!(aft >= 0)) return { error: "the aft ring can't be behind the tube's back end" };
+    if (!(fwd - aft >= t + 2 * c + 3)) return { error: `the rings would be closer than ${r1(t + 2 * c + 3)} mm, so the slots would run into each other` };
+    const slots = [aft, fwd].map(p => [J.stop + p - c, J.stop + p + t + c]);
+    const L = slots[1][1] + wt + J.tail, max = o.maxLen ?? J.maxLen;
+    let pieces = [[0, L]], cut = null;
+    if (L > max) {                                               // too long for the bed: two pieces, cut in the spine between the slots
+      const s0 = slots[0][1] + wt, s1 = slots[1][0] - wt;
+      cut = (s0 + s1) / 2;
+      if (!(s1 - s0 >= 10) || cut > max || L - cut > max) return { error: `it would be ${Math.round(L)} mm long, too long for a ${max + 10} mm bed even in two pieces` };
+      pieces = [[0, cut], [cut, L]];
+    }
+    return { c, t, wt, g, a, a2, b, sh, Wh, zA, slots, L, pieces, cut, ring: fit.ring };
+  }
   function motorJig(o) {
-    const J = { ...MOTOR_JIG }, c = o.clearance ?? J.clearance, wall = o.wall ?? J.wall, tf = o.flange ?? J.flange;
-    const fit = motorJigFit(o.bodyIR, o.mmtR, c, wall);
-    if (!fit.ok) return { tris: [], info: { error: fit.why, ring: fit.ring } };
-    const rb = o.mmtR + c, rh = rb + wall, Rp = o.bodyIR - c, Rpi = Rp - J.plugWall, Rf = o.bodyOR + J.lip;
-    const Hp = tf + (o.plug ?? J.plug), H = Math.max(o.height ?? J.height, tf + 5);
-    const ch = 0.6;                                               // lead-in chamfers: plug tip, both bore ends
-    const prof = [{ r: rb + ch, z: 0 }, { r: Rf, z: 0 }, { r: Rf, z: tf }, { r: Rp, z: tf }, { r: Rp, z: Hp - ch }, { r: Rp - ch, z: Hp },
-      { r: Rpi, z: Hp }, { r: Rpi, z: tf }, { r: rh, z: tf }, { r: rh, z: H }, { r: rb + ch, z: H }, { r: rb, z: H - ch }, { r: rb, z: ch }];
-    return { tris: sweep(prof, angles(o.preview ? 60 : 240)),
-      info: { height: H, diameter: 2 * Rf, bore: 2 * rb, plugD: 2 * Rp, plugLen: Hp - tf, flange: tf, wall, clearance: c, ring: fit.ring, sleeveIn: H - tf }, section: prof };
+    const P = motorJigPlan(o);
+    if (P.error) return { tris: [], pieces: [], info: { error: P.error, ring: P.ring } };
+    const { a, a2, b, sh, Wh, zA, slots, wt } = P, J = MOTOR_JIG, ts = J.stop;
+    // ---- the cross-section, cut into cells that share their edges (one vertex pool)
+    const V = [], vid = (y, z) => { V.push([y, z]); return V.length - 1; };
+    const n = o.preview ? 10 : 40;                                // points per quarter circle
+    const arc = (r, p0, p1, k) => { const out = []; for (let i = 0; i <= k; i++) { const p = p0 + (p1 - p0) * i / k; out.push(vid(r * Math.sin(p), zA - r * Math.cos(p))); } return out; };
+    const H = Math.PI / 2, ps = Math.asin(sh / b), kb = (p) => Math.max(2, Math.ceil(n * p / H));
+    const A = arc(a, -H, H, 2 * n), A2 = arc(a2, -H, H, 2 * n);
+    const Bl = arc(b, -H, -ps, kb(H - ps)), Bm = arc(b, -ps, ps, kb(2 * ps)).slice(1, -1), Br = arc(b, ps, H, kb(H - ps));
+    const bsL = Bl[Bl.length - 1], bsR = Br[0];
+    Bm.unshift(bsL); Bm.push(bsR);                                // Bm runs bsL .. bsR
+    const TL = vid(-sh, zA), TR = vid(sh, zA), F0L = vid(-sh, 0), F0R = vid(sh, 0), WL0 = vid(-Wh, 0), WR0 = vid(Wh, 0), WLt = vid(-Wh, zA), WRt = vid(Wh, zA);
+    const rev = (x) => x.slice().reverse();
+    const cells = {
+      D: A,                                                       // the channel itself (filled only in the end stop)
+      B1: [...A2, ...rev(A)],                                     // glue relief band round the channel
+      C: [bsR, TR, ...rev(A2), TL, bsL, ...Bm.slice(1, -1)],      // spine above the slot bottoms
+      F: [bsR, ...rev(Bm).slice(1, -1), bsL, F0L, F0R],           // floor under everything
+      ObR: [...Br, TR], ObL: [...rev(Bl), TL],                    // slot walls inside the ring's radius
+      OaR: [F0R, WR0, WRt, ...rev(Br)], OaL: [F0L, ...rev(Bl), WLt, WL0],   // outer blocks round each slot
+    };
+    const names = Object.keys(cells);
+    for (const k of names) { const p = cells[k]; let s = 0; for (let i = 0; i < p.length; i++) { const u = V[p[i]], w = V[p[(i + 1) % p.length]]; s += u[0] * w[1] - w[0] * u[1]; } if (s < 0) cells[k] = rev(p); }
+    const capTris = {}; for (const k of names) capTris[k] = triangulate(cells[k].map(i => V[i])).map(t => t.map(j => cells[k][j]));
+    const edges = new Map();                                      // "i,j" (unordered) -> [{ cell, u, v }]
+    for (const k of names) { const p = cells[k]; for (let i = 0; i < p.length; i++) { const u = p[i], v = p[(i + 1) % p.length], key = u < v ? u + "," + v : v + "," + u; if (!edges.has(key)) edges.set(key, []); edges.get(key).push({ cell: k, u, v }); } }
+    // ---- which cells are filled at x
+    const state = (x) => {
+      const inSlot = slots.some(([s0, s1]) => x > s0 && x < s1), inWall = !inSlot && slots.some(([s0, s1]) => (x > s0 - wt && x < s0) || (x > s1 && x < s1 + wt)), stop = x < ts;
+      return { D: stop, B1: !inSlot && (!inWall || stop), C: !inSlot, F: true, ObR: inWall, ObL: inWall, OaR: inWall || inSlot, OaL: inWall || inSlot };
+    };
+    const P3 = (i, x) => [x, V[i][0], V[i][1]];
+    const push = (out, tri, want) => {                            // orient each triangle by the normal it should have
+      const [p, q, r] = tri, u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], w = [r[0] - p[0], r[1] - p[1], r[2] - p[2]];
+      const nn = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+      out.push(nn[0] * want[0] + nn[1] * want[1] + nn[2] * want[2] >= 0 ? tri : [p, r, q]);
+    };
+    const mesh = (x0, x1) => {
+      const bp = [x0, x1, ts, ...slots.flatMap(([s0, s1]) => [s0 - wt, s0, s1, s1 + wt])].filter(x => x >= x0 - 1e-9 && x <= x1 + 1e-9).map(x => Math.round(x * 1e6) / 1e6);
+      const X = [...new Set(bp)].sort((p, q) => p - q), out = [];
+      const st = X.slice(0, -1).map((x, i) => state((x + X[i + 1]) / 2));
+      for (let i = 0; i < X.length; i++) {
+        const before = i > 0 ? st[i - 1] : null, after = i < st.length ? st[i] : null;
+        for (const k of names) { const on0 = !!(before && before[k]), on1 = !!(after && after[k]); if (on0 === on1) continue;
+          for (const t of capTris[k]) push(out, t.map(j => P3(j, X[i])), [on1 ? -1 : 1, 0, 0]); }
+        if (!after) continue;
+        for (const list of edges.values()) {
+          const f = list.filter(e => after[e.cell]);
+          if (f.length !== 1 || (list.length === 2 && list.every(e => after[e.cell]))) continue;
+          const { u, v } = f[0], dy = V[v][0] - V[u][0], dz = V[v][1] - V[u][1], want = [0, dz, -dy];
+          const q = [P3(u, X[i]), P3(v, X[i]), P3(v, X[i + 1]), P3(u, X[i + 1])];
+          push(out, [q[0], q[1], q[2]], want); push(out, [q[0], q[2], q[3]], want);
+        }
+      }
+      return out;
+    };
+    const pieces = P.pieces.map(([x0, x1]) => mesh(x0, x1));
+    // shown (and sliced) with the pieces 8 mm apart when it is split
+    const tris = pieces.length === 1 ? pieces[0] : [...pieces[0], ...pieces[1].map(t => t.map(p => [p[0] + 8, p[1], p[2]]))];
+    return { tris, pieces, info: { length: P.L, width: 2 * Wh, height: zA, axis: zA - P.c, channel: 2 * a, relief: 2 * a2, slotR: b, slotW: P.t + 2 * P.c, slots,
+      datum: ts, ringOD: 2 * o.ringR, ringID: 2 * o.tubeR, thick: P.t, clearance: P.c, wall: wt, ring: P.ring, cut: P.cut, spineW: 2 * sh, floor: J.floor } };
   }
 
   // ---------------------------------------------------------------- files
@@ -462,7 +533,7 @@
     return { triangles: tris.length, degenerate, open, dup, volume: volumeOf(tris) };
   }
 
-  const api = { sweep, angles, groove, ogive, nose, bayCap, transition, finGuide, markRing, lineGuide, cutGuide, cgStand, motorJig, motorJigFit, MOTOR_JIG, extrude, triangulate, stl, zip, threemf, ribber, check, volumeOf, bounds, BAY };
+  const api = { sweep, angles, groove, ogive, nose, bayCap, transition, finGuide, markRing, lineGuide, cutGuide, cgStand, motorJig, motorJigFit, motorJigPlan, MOTOR_JIG, extrude, triangulate, stl, zip, threemf, ribber, check, volumeOf, bounds, BAY };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Print3D = api;
 })(typeof window !== "undefined" ? window : globalThis);
