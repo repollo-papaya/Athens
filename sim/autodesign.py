@@ -58,6 +58,14 @@ STABILITY_GOAL = 1.3         # fins are sized for this with no ballast; ballast 
 BT80 = (33.02, 0.53)         # outer radius, wall (mm)
 BT70 = (28.16, 0.47)
 DENSITY = {"Paper (spiral tube)": 0.9, "Cardboard": 0.68, "Birch plywood": 0.63, "Balsa": 0.13}   # g/cm³, as app/builder.js
+# Fin stock the team can pick: material and thickness (mm).
+FIN_STOCK = {"balsa_1_16": ("Balsa", 1.6, "1/16 in balsa"), "balsa_3_32": ("Balsa", 2.4, "3/32 in balsa"),
+             "balsa_1_8": ("Balsa", 3.2, "1/8 in balsa"), "ply_1_16": ("Birch plywood", 1.6, "1/16 in birch plywood"),
+             "ply_1_8": ("Birch plywood", 3.2, "1/8 in birch plywood")}
+STOCK_CHUTES_IN = [12, 15, 18, 24, 30, 36, 42, 48]     # store parachute sizes (Top Flight, Estes, Fruity Chutes)
+# What the team can set for a run (sim/worker.py checks the ranges; app/design.html has the form).
+DEFAULT_OPTIONS = {"rail_ft": 6.0, "min_rail_fps": 45.0, "min_stability_cal": 1.3, "glue_g": 15.0, "fin_stock": "balsa_1_16",
+                   "motor_dia_mm": 0, "single_use": False, "stock_chutes": False, "imperfect": True, "gust_mph": None}
 CLOTH_NYLON = 67.0           # g/m²
 
 r1 = lambda v: round(v * 10) / 10
@@ -143,19 +151,21 @@ def tab_spot(root, mount_len, rings, tube_ri, mount_ro):
 
 def _fin_part(f, parent, tab):
     common = {"id": "fins", "parent": parent, "fin_count": f["count"], "root_chord_mm": f["root"], "span_mm": f["span"], "thickness_mm": f["thick"],
-              "cross_section_key": "ROUNDED", "material": "Balsa", "weighed": False, "finish_key": "NORMAL", "axial_method": "BOTTOM", "axial_offset_mm": 0}
+              "cross_section_key": "ROUNDED", "material": f.get("material", "Balsa"), "weighed": False, "finish_key": "NORMAL", "axial_method": "BOTTOM", "axial_offset_mm": 0}
     tab_mass = 0.0
+    dens = DENSITY[f.get("material", "Balsa")]
     if tab:
         common |= {"tab_height_mm": tab["height"], "tab_length_mm": tab["length"], "tab_offset_method": "TOP", "tab_offset_mm": tab["offset"]}
-        tab_mass = DENSITY["Balsa"] * tab["height"] * tab["length"] * f["thick"] * f["count"] / 1000
+        tab_mass = dens * tab["height"] * tab["length"] * f["thick"] * f["count"] / 1000
     label = FIN_SHAPES.get(f.get("shape"), {}).get("label", "Trapezoid")
+    what = "Plywood" if f.get("material") == "Birch plywood" else "Balsa"
     if f.get("type") == "EllipticalFinSet":
         area = math.pi / 4 * f["root"] * f["span"]
-        return {**common, "type": "EllipticalFinSet", "name": f"Balsa fins, {label.lower()}", "length_mm": f["root"],
-                "mass_g": r1(DENSITY["Balsa"] * area * f["thick"] * f["count"] / 1000 + tab_mass)}
-    return {**common, "type": "TrapezoidFinSet", "name": f"Balsa fins, {label.lower()}", "tip_chord_mm": f["tip"], "sweep_mm": f["sweep"],
+        return {**common, "type": "EllipticalFinSet", "name": f"{what} fins, {label.lower()}", "length_mm": f["root"],
+                "mass_g": r1(dens * area * f["thick"] * f["count"] / 1000 + tab_mass)}
+    return {**common, "type": "TrapezoidFinSet", "name": f"{what} fins, {label.lower()}", "tip_chord_mm": f["tip"], "sweep_mm": f["sweep"],
             "length_mm": max(f["root"], f["sweep"] + f["tip"]),
-            "mass_g": r1(_fins_mass(f["root"], f["tip"], f["span"], f["thick"], f["count"], DENSITY["Balsa"]) + tab_mass)}
+            "mass_g": r1(_fins_mass(f["root"], f["tip"], f["span"], f["thick"], f["count"], dens) + tab_mass)}
 
 
 def _flip(c):
@@ -244,6 +254,9 @@ def make_spec(team: dict, d: dict) -> dict:
     # on a BT-70 booster it's the standoff guide, which reaches the rail the BT-80 rests on.
     aft = {"id": "rail2", "parent": bid, "axial_method": "BOTTOM", "axial_offset_mm": -60, "angle_deg": rail_angle}
     comps.append(take(8, **aft, name="1010 rail button", weighed=True) if boost is BT80 else {**STANDOFF_GUIDE, **aft})
+    if d.get("glue_g"):     # what building adds that no part list shows: glue fillets, epoxy and paint, mostly at the fins
+        comps.append({"id": "glue", "parent": bid, "type": "MassComponent", "name": "Glue, fillets and paint (estimate)", "mass_g": r1(d["glue_g"]),
+                      "length_mm": 60, "radius_mm": round(rib - 2, 1), "weighed": False, "axial_method": "BOTTOM", "axial_offset_mm": -20})
     return {"components": comps, "motor_key": m["key"], "delay_s": d["delay_s"]}
 
 
@@ -252,10 +265,11 @@ def make_spec(team: dict, d: dict) -> dict:
 # ---------------------------------------------------------------------------
 
 class Evaluator:
-    def __init__(self, orl, launch, calibration, target_ft):
+    def __init__(self, orl, launch, calibration, target_ft, stability_goal=STABILITY_GOAL):
         from openrocket import calibration_for, find_motor, thrust_scale_listener
         from build import TEMPLATE
-        self.orl, self.launch, self.target = orl, launch, target_ft
+        self.orl, self.launch, self.target, self.stability_goal = orl, launch, target_ft, stability_goal
+        self.busy_s = 0.0                                # time spent flying, for the budget
         self.cal = calibration_for(calibration, TEMPLATE.name)
         self.motors = {}
         self._find, self._listener = find_motor, thrust_scale_listener
@@ -264,7 +278,8 @@ class Evaluator:
     def motor(self, entry):
         if entry["key"] not in self.motors:
             m = self._find(entry["designation"], entry["manufacturer"], entry["total_impulse_ns"], entry["diameter_mm"])
-            self.motors[entry["key"]] = (m, self._listener(entry["total_impulse_ns"] / float(m.getTotalImpulseEstimate())) if m else None)
+            scale = entry["total_impulse_ns"] / float(m.getTotalImpulseEstimate()) if m else 1.0
+            self.motors[entry["key"]] = (m, self._listener(scale) if m else None, scale)
         return self.motors[entry["key"]]
 
     def _doc(self, spec, entry):
@@ -283,20 +298,42 @@ class Evaluator:
         from build import TEMPLATE
         from openrocket import Launch
         from simulate import run_with
-        launch = self.launch if wind_mph is None else Launch(self.launch.elevation_ft, wind_mph, self.launch.humidity_pct, self.launch.temperature_f)
+        from dataclasses import replace
+        launch = self.launch if wind_mph is None else replace(self.launch, wind_mph=wind_mph)
+        t = time.time()
         r = run_with(self.orl, TEMPLATE, launch, calibration=self.cal, target_apogee_ft=self.target, doc=self._doc(spec, entry),
                      listeners=[self.motor(entry)[1]])
         self.flights += 1
+        self.busy_s += time.time() - t
         return r["predicted"] | {"score": r["score"]["total"]}
+
+    def per_flight_s(self) -> float:
+        return self.busy_s / self.flights if self.flights else 0.8
+
+    def imperfect(self, spec, entry, mass_g, nominal, n, imp, deadline=None) -> dict:
+        """n flights of this rocket with real-world imperfections (sim/dispersion.py)."""
+        from dispersion import fly_many
+        t = time.time()
+        out = fly_many(self.orl, lambda delay: self._doc(dict(spec, delay_s=delay), entry), self.launch, self.cal, self.target,
+                       thrust_scale=self.motor(entry)[2], delay_s=spec["delay_s"], mass_g=mass_g, n=n, imp=imp, nominal=nominal, deadline=deadline)
+        self.flights += out["flights"]
+        self.busy_s += time.time() - t
+        return out
 
 
 # ---------------------------------------------------------------------------
 # Search
 # ---------------------------------------------------------------------------
 
-def candidate_motors(menu, max_impulse=80.0):
+def candidate_motors(menu, max_impulse=80.0, dia_mm=0, single_use=False):
     return [m for m in menu if m.get("simulatable") and m.get("launch_mass_g") and 30 <= m["total_impulse_ns"] <= max_impulse
-            and m["delays_s"] and m["diameter_mm"] in (24.0, 29.0)]
+            and m["delays_s"] and m["diameter_mm"] in ((float(dia_mm),) if dia_mm else (24.0, 29.0))
+            and not (single_use and m.get("reloadable"))]
+
+
+def snap_chute(mm):
+    """The store parachute nearest in size."""
+    return min(STOCK_CHUTES_IN, key=lambda i: abs(i * 25.4 - mm)) * 25.4
 
 
 def nearest_delay(entry, want):
@@ -315,9 +352,9 @@ def base_choices(entry, payload, shape="swept", layout="standard"):
     return {"motor": entry, "order": tl["order"], "top_mm": top_mm, "booster_mm": booster + tl["booster_extra_mm"],
             "waist_mm": tl.get("waist_mm", 0.0),
             "fins": {"shape": shape, "type": fs["type"], "count": fs["count"], "root": fs["root"], "tip": fs["tip"], "span": 50.0,
-                     "sweep": fs["sweep"], "thick": FIN_THICKNESS_MM},
+                     "sweep": fs["sweep"], "thick": payload.get("fin_thick", FIN_THICKNESS_MM), "material": payload.get("fin_material", "Balsa")},
             "shape": shape, "layout": layout,
-            "chute_mm": 457.2, "ballast_g": 0.0, "delay_s": nearest_delay(entry, 6), **payload}
+            "chute_mm": 457.2 if not payload.get("stock_chutes") else snap_chute(457.2), "ballast_g": 0.0, "delay_s": nearest_delay(entry, 6), **payload}
 
 
 SKIP_IN_STACK = {"CenteringRing", "Bulkhead", "ShockCord", "RailButton"}
@@ -361,7 +398,7 @@ def size_airframe(ev, team, d):
         mid = (lo + hi) / 2
         d["fins"]["span"] = round(mid, 1)
         s = ev.static(make_spec(team, d), d["motor"])
-        if s["stability_cal"] >= STABILITY_GOAL:
+        if s["stability_cal"] >= ev.stability_goal:
             hi = mid
         else:
             lo = mid
@@ -388,6 +425,8 @@ def tune(ev, team, d, max_flights=7):
             return d, p, f"too weak: {p['apogee_ft']:.0f} ft with no ballast"
         descent = p["duration_s"] - p["time_to_apogee_s"]
         dur_ok = DURATION_WINDOW[0] + 0.3 <= p["duration_s"] <= DURATION_WINDOW[1] - 0.3
+        if not dur_ok and d.get("stock_chutes") and descent > 1:     # store sizes only: the nearest one is as close as it gets
+            dur_ok = snap_chute(d["chute_mm"] * (DURATION_GOAL - p["time_to_apogee_s"]) / descent) == d["chute_mm"]
         new_delay = nearest_delay(d["motor"], p["optimum_delay_s"])
         if (abs(err) <= 4 or weak) and dur_ok and new_delay == d["delay_s"]:
             return d, p, None
@@ -399,16 +438,28 @@ def tune(ev, team, d, max_flights=7):
         if not dur_ok and descent > 1:
             goal = DURATION_GOAL - p["time_to_apogee_s"]
             d["chute_mm"] = r1(min(1500, max(200, d["chute_mm"] * goal / descent)))   # descent time grows with canopy diameter
+            if d.get("stock_chutes"):
+                d["chute_mm"] = snap_chute(d["chute_mm"])
         d["delay_s"] = new_delay
     return d, p, None
 
 
-def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=None, progress=print, keep=5, motor_key=None):
-    """Search; returns ranked designs (best first), all with ONE motor: motor_key, or the best one found."""
+def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=None, progress=print, keep=5, motor_key=None, options=None):
+    """Search; returns ranked designs (best first), all with ONE motor: motor_key, or the best one found.
+
+    options: see DEFAULT_OPTIONS (rail, minimum speed off the rail and stability, glue and paint, fin stock, motor size,
+    single-use motors only, store parachutes, real-world imperfections and gusts)."""
+    from dispersion import Imperfections
     team = json.loads(TEAM_DESIGN.read_text())
     menu = json.loads(MOTOR_MENU.read_text())["motors"]
-    payload = payload or {"egg_g": 59.0, "protector_g": 15.0, "altimeter_g": 7.0}
-    ev = Evaluator(orl, launch, calibration, target_ft)
+    opts = {**DEFAULT_OPTIONS, **{k: v for k, v in (options or {}).items() if v is not None or k == "gust_mph"}}
+    stock = FIN_STOCK[opts["fin_stock"]]
+    payload = {**(payload or {"egg_g": 59.0, "protector_g": 15.0, "altimeter_g": 7.0}),
+               "fin_material": stock[0], "fin_thick": stock[1], "glue_g": float(opts["glue_g"]), "stock_chutes": bool(opts["stock_chutes"])}
+    ev = Evaluator(orl, launch, calibration, target_ft, stability_goal=float(opts["min_stability_cal"]))
+    imp = Imperfections(gust_mph=opts["gust_mph"]) if opts["imperfect"] else None
+    n_mc = 10 if budget_s < 200 else 14 if budget_s < 400 else 20     # imperfect flights per design
+    mc_cost = lambda: (2 * n_mc + 2) * ev.per_flight_s()               # worst case: flown twice (after re-aiming) and once more nominal
     t0 = time.time()
     left = lambda: budget_s - (time.time() - t0)
     fixed = bool(motor_key)
@@ -423,7 +474,9 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
         if motors[0]["total_impulse_ns"] > 80:
             raise ValueError(f"{name_of(motors[0])} is over the ARC limit of 80 N·s")
     else:
-        motors = candidate_motors(menu)
+        motors = candidate_motors(menu, dia_mm=opts["motor_dia_mm"], single_use=opts["single_use"])
+        if not motors:
+            raise ValueError("no approved motor fits those choices (motor size and single use)")
 
     # 1. screen: one flight per motor with a baseline rocket
     screened = []
@@ -511,8 +564,10 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
     def finish(x, o):
         """Tune one variant and check it in wind; None if it can't be tuned."""
         e = x["entry"]
-        progress(f"Tuning {name_of(e)}: {variant_label(o['d']).lower()}")
+        progress(f"Tuning {name_of(e)}: {(lambda t: t[0].lower() + t[1:] if t[1:2].islower() else t)(variant_label(o['d']))}")
         d, p, why = tune(ev, team, o["d"])
+        if not why and p["velocity_off_rail_fps"] < opts["min_rail_fps"]:
+            why = f"too slow off the rail: {p['velocity_off_rail_fps']:.0f} ft/s, under {opts['min_rail_fps']:g}"
         if why:
             failed.setdefault((e["key"], d["order"]), {"name": f"{e['designation']} {e['manufacturer']}, {variant_label(d)}", "why": why,
                                             "mass_g": ev.static(make_spec(team, d), e)["mass_with_motor_g"]})
@@ -551,18 +606,56 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
     # 4. more designs with the chosen motor: first the best of each tube order not yet in the results (so the
     #    orders can be compared), then its next steadiest variants
     have = {r["d"]["order"] for r in results}
-    opts = chosen["options"]
-    first = [next((o for o in opts if o["d"]["order"] == k), None) for k in ORDER_LABEL if k not in have]
+    opts_ = chosen["options"]
+    first = [next((o for o in opts_ if o["d"]["order"] == k), None) for k in ORDER_LABEL if k not in have]
     first = [o for o in first if o]
-    opts[:] = first + [o for o in opts if o not in first]
-    for o in list(opts):
-        if len(results) >= keep or left() < 10:
+    opts_[:] = first + [o for o in opts_ if o not in first]
+    for o in list(opts_):
+        if len(results) >= keep or left() < 10 + (mc_cost() * (len(results) + 1) if imp else 0):
             break
         r = finish(chosen, o)
         if r:
             results.append(r)
     if not results:
         raise RuntimeError(f"{name_of(chosen['entry'])} couldn't be tuned to the target; try a longer search")
+
+    # 5. real world: fly every design many times with imperfections (motor, delay, drag, parachute, weight, wind error,
+    #    gusts, thermals, rail tilt, fin misalignment). Perfect flights come out a few feet off the average imperfect
+    #    one (gusts and weathercocking cost altitude), so aim the AVERAGE flight at the target and the middle of the
+    #    duration window, then rank by the average score of the imperfect flights.
+    if imp:
+        progress(f"Flying {len(results)} designs {n_mc} times each with real-world imperfections")
+        deadline = t0 + budget_s + 20
+        for r in results:
+            e, d = r["d"]["motor"], json.loads(json.dumps(r["d"], default=str))
+            d["motor"] = r["d"]["motor"]
+            mass = r["static"]["mass_with_motor_g"]
+            mc = ev.imperfect(r["spec"], e, mass, r["predicted"], n_mc, imp, deadline)
+            changed = False
+            miss = mc["apogee_ft"]["mean"] - target_ft
+            if abs(miss) > 6:
+                want = max(0.0, r1(d["ballast_g"] + miss / 1.1))
+                if mass - d["ballast_g"] + want <= MASS_LIMIT_G - EGG_MARGIN_G:
+                    changed |= want != d["ballast_g"]
+                    d["ballast_g"] = want
+            tta = r["predicted"]["time_to_apogee_s"]
+            if abs(mc["duration_s"]["mean"] - DURATION_GOAL) > 0.6 and mc["duration_s"]["mean"] - tta > 1:
+                c = r1(min(1500, max(200, d["chute_mm"] * (DURATION_GOAL - tta) / (mc["duration_s"]["mean"] - tta))))
+                c = snap_chute(c) if d.get("stock_chutes") else c
+                changed |= abs(c - d["chute_mm"]) > 1
+                d["chute_mm"] = c
+            if changed and time.time() < deadline:
+                spec = make_spec(team, d)
+                p = ev.fly(spec, e)
+                st = ev.static(spec, e)
+                mc2 = ev.imperfect(spec, e, st["mass_with_motor_g"], p, n_mc, imp, deadline)
+                if mc2["score"]["mean"] < mc["score"]["mean"]:
+                    r.update(d=d, spec=spec, static=st, predicted=p, reaimed=True,
+                             name=f"{e['designation']} {e['manufacturer']}, {variant_label(d)}, {d['ballast_g']:.0f} g ballast, {d['chute_mm'] / 25.4:.1f} in chute")
+                    mc = mc2
+            mc.pop("imperfections", None)
+            r["imperfect"] = mc
+            r["expected"] = mc["score"]["mean"]
 
     ranked = sorted(results, key=lambda r: (r["expected"], -(MASS_LIMIT_G - r["static"]["mass_with_motor_g"])))
     best_of = {k: next((r for r in ranked if r["d"]["order"] == k), None) for k in ORDER_LABEL}
@@ -595,11 +688,14 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
                         "rails": " + ".join(c["name"] + " on " + next(t["name"].split(" (")[0] for t in r["spec"]["components"] if t["id"] == c["parent"])
                                             for c in r["spec"]["components"] if c["type"] == "RailButton"),
                         "wind_spread_ft": r.get("wind_spread_ft"),
+                        "real_world": r.get("imperfect"), "reaimed": bool(r.get("reaimed")),
+                        "glue_g": d.get("glue_g", 0), "fin_stock": stock[2],
                         "velocity_off_rail_fps": p["velocity_off_rail_fps"], "max_acceleration_g": p["max_acceleration_g"]},
         })
     ce = chosen["entry"]
     return {"target_apogee_ft": target_ft, "flights": ev.flights, "seconds": round(time.time() - t0, 1), "designs": out,
             "motor": name_of(ce), "motor_key": ce["key"], "motor_mode": "chosen" if fixed else "best",
+            "options": opts, "imperfections": imp.describe() if imp else None, "imperfect_flights": n_mc if imp else 0,
             "motor_choice": [{"motor": name_of(x["entry"]), "expected_score": r["expected"], "apogee_ft": r["predicted"]["apogee_ft"],
                               "mass_g": r["static"]["mass_with_motor_g"], "wind_spread_ft": r.get("wind_spread_ft"), "chosen": x is chosen}
                              for x, r in sorted(finalists, key=lambda t: t[1]["expected"])],
@@ -615,7 +711,15 @@ def run(orl, launch, calibration, *, target_ft=800.0, budget_s=240.0, payload=No
                             "always in the top tube (lengthwise in a BT-70)",
                             "BT-70 on top needs a 3D-printed BT-70 nose cone (about 20 g, the foam nose's shape; the 3D print tab makes it)",
                             f"Keeps {EGG_MARGIN_G:g} g under {MASS_LIMIT_G:g} g for egg weight variation",
-                            f"Fins: 1/16 in balsa, sized for {STABILITY_GOAL:g} cal before ballast; tried {', '.join(v['label'].lower() for v in FIN_SHAPES.values())}",
+                            f"{opts['glue_g']:g} g of glue fillets, epoxy and paint added near the fins" if opts["glue_g"] else "No weight added for glue and paint",
+                            f"Fins: {stock[2]}, sized for {ev.stability_goal:g} cal before ballast; tried {', '.join(v['label'].lower() for v in FIN_SHAPES.values())}",
+                            f"{launch.rail_length_ft:g} ft rail; every design leaves it at {opts['min_rail_fps']:g} ft/s or faster",
+                            *(["Store parachute sizes only: " + ", ".join(f"{i} in" for i in STOCK_CHUTES_IN)] if opts["stock_chutes"] else []),
+                            *(["Single-use motors only"] if opts["single_use"] else []),
+                            *([f"{opts['motor_dia_mm']:g} mm motors only"] if opts["motor_dia_mm"] else []),
+                            (f"Each design flown {n_mc} times with real-world imperfections ({'; '.join(imp.describe())}), "
+                             "aimed so the average flight hits the target, and ranked by its average score") if imp else
+                            "Perfect flights only (real-world imperfections off)",
                             f"Tubes: tried {', '.join(v['label'].lower() for v in TUBE_LAYOUTS.values())}; one BT-80 at least 12 in, rocket at least {LENGTH_MIN_MM:g} mm",
                             "Every fin has a through-the-wall tab to the motor mount, between the centering rings",
                             f"Rail: a plain 1010 button on each BT-80 and a {STANDOFF_GUIDE['mass_g']:g} g standoff rail guide (Apogee 13529) on each BT-70, so both reach the rail",
@@ -632,6 +736,11 @@ def main() -> None:
     ap.add_argument("--temperature-f", type=float, default=70)
     ap.add_argument("--motor", help="motor key, e.g. 'F63R|Aerotech'; default: the best motor")
     ap.add_argument("--json", type=Path)
+    ap.add_argument("--perfect", action="store_true", help="skip the real-world imperfect flights")
+    ap.add_argument("--gust-mph", type=float)
+    ap.add_argument("--stock-chutes", action="store_true")
+    ap.add_argument("--fin-stock", choices=list(FIN_STOCK), default="balsa_1_16")
+    ap.add_argument("--glue-g", type=float, default=DEFAULT_OPTIONS["glue_g"])
     a = ap.parse_args()
     real = os.dup(1)
     os.dup2(2, 1)
@@ -639,13 +748,19 @@ def main() -> None:
         from openrocket import Launch, load_calibration, open_openrocket
         with open_openrocket() as orl:
             res = run(orl, Launch(a.elevation_ft, a.wind_mph, a.humidity_pct, a.temperature_f), load_calibration(ROOT / "data" / "calibration.json"),
-                      target_ft=a.target_ft, budget_s=a.budget_s, motor_key=a.motor, progress=lambda m: print(m, file=sys.stderr, flush=True))
+                      target_ft=a.target_ft, budget_s=a.budget_s, motor_key=a.motor, progress=lambda m: print(m, file=sys.stderr, flush=True),
+                      options={"imperfect": not a.perfect, "gust_mph": a.gust_mph, "stock_chutes": a.stock_chutes, "fin_stock": a.fin_stock, "glue_g": a.glue_g})
     finally:
         os.dup2(real, 1)
     for d in res["designs"]:
         m = d["metrics"]
         print(f"{d['rank']}. {d['name']}: {m['apogee_ft']} ft, {m['duration_s']} s, score {m['score']}, {m['mass_g']} g, "
               f"{m['stability_cal']} cal, wind spread {m['wind_spread_ft']} ft")
+        rw = m.get("real_world")
+        if rw:
+            print(f"   real world ({rw['flights']} flights): apogee {rw['apogee_ft']['p10']}-{rw['apogee_ft']['p90']} ft, "
+                  f"duration {rw['duration_s']['p10']}-{rw['duration_s']['p90']} s, average score {rw['score']['mean']}, "
+                  f"{rw['within_25_ft_pct']}% within 25 ft{', re-aimed' if m.get('reaimed') else ''}")
     if a.json:
         a.json.write_text(json.dumps(res, indent=1))
 

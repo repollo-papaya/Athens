@@ -35,6 +35,7 @@
     set("humidity_pct", Math.round(H.relative_humidity_2m[i]));
     set("temperature_f", Math.round(H.temperature_2m[i]));
     const gust = H.wind_gusts_10m ? H.wind_gusts_10m[i] : null;
+    if ($("gust_mph")) set("gust_mph", gust != null ? Math.round(Math.max(gust, H.wind_speed_10m[i]) * 10) / 10 : "");
     const warn = H.wind_speed_10m[i] > 20 ? " Too windy to launch (over 20 mph)." : gust != null && gust > 20 ? ` Gusts to ${Math.round(gust)} mph: launch between gusts.` : "";
     status(`Filled in for ${label}, ${day} at ${pad(hour)}:00 (forecast, elevation ${ft.toLocaleString()} ft).${warn} Check the numbers, then Save conditions.`, !!warn && H.wind_speed_10m[i] > 20);
   }

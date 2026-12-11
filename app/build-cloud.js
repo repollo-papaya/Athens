@@ -63,7 +63,7 @@ async function simulate() {
     stopWatching = onSnapshot(ref, (snap) => {
       const job = snap.data(); if (!job) return;
       if (job.status !== "pending") clearTimeout(waitTimer);
-      if (job.status === "running") setStatus("running", "Running", "OpenRocket is flying your rocket…");
+      if (job.status === "running") setStatus("running", "Running", "OpenRocket is flying your rocket, then 20 more times with real-world imperfections (about 15 s)…");
       if (job.status === "failed") { setStatus("failed", "Failed", job.error || "No reason given."); B().setCloudReady(true); }
       if (job.status === "done") {
         B().setCloudReady(true);
@@ -224,18 +224,38 @@ function stackView(m) {
   return el("div", "stack", svg, list);
 }
 
+// What real flights would do: the range of apogee and duration over many imperfect flights (sim/dispersion.py).
+function realWorld(rw, target, label) {
+  const a = rw.apogee_ft, d = rw.duration_s;
+  const lo = target - 100, span = 200, at = (v) => `${Math.max(0, Math.min(100, (v - lo) / span * 100))}%`;
+  const bar = el("div", "rw-bar");
+  bar.setAttribute("role", "img");
+  bar.setAttribute("aria-label", `Apogee from ${fmt(a.p10, 0)} to ${fmt(a.p90, 0)} ft in 8 of 10 flights; the target ±25 ft is shaded`);
+  const piece = (cls, from, to) => { const p = el("span", cls); p.style.left = at(from); p.style.width = `calc(${at(to)} - ${at(from)})`; bar.append(p); };
+  piece("goal", target - 25, target + 25); piece("band", a.p10, a.p90);
+  const t = el("span", "tick"); t.style.left = at(a.mean); bar.append(t);
+  return el("div", "rw",
+    el("strong", "", `${label} (${rw.flights} flights with imperfections): `),
+    `apogee ${B().alt(a.p10)} to ${B().alt(a.p90)} in 8 of 10 flights (average ${B().alt(a.mean)}), duration ${fmt(d.p10)} to ${fmt(d.p90)} s. ` +
+    `Average score ${fmt(rw.score.mean)}, 1 in 10 worse than ${fmt(rw.score.p90)}; ${rw.within_25_ft_pct}% within 25 ft, ${rw.in_window_pct}% in the 37–40 s window.`,
+    bar, el("div", "rw-scale", el("span", "", B().alt(target - 100)), el("span", "", B().alt(target)), el("span", "", B().alt(target + 100))),
+    el("div", "rw-legend", "Green: target ± 25 ft. Blue: 8 of 10 flights. Line: average."));
+}
+
 function renderAuto(r) {
   $("auto-results").hidden = false;
   const one = r.motor ? (r.motor_mode === "chosen" ? `All with the motor you picked, ${r.motor}. ` : `All with the best motor found, ${r.motor}. `) : "";
   $("auto-summary").textContent = r.message ? r.message :
     `${r.designs.length} designs that reach ${B().alt(r.target_apogee_ft)} from ${r.flights} OpenRocket flights in ${fmt(r.seconds, 0)} s. ${one}` +
-    `Fin shapes, tube lengths and the tube order (BT-80 on top, BT-70 on top with the BT-80 at the motor, or a BT-70 waist) were varied; the eggs always ride in the top tube. Every fin has a through-the-wall tab; every rail button reaches the rail. Best first: score plus what a wind forecast off by 2½ mph would cost, then weight margin.`;
+    `Fin shapes, tube lengths and the tube order (BT-80 on top, BT-70 on top with the BT-80 at the motor, or a BT-70 waist) were varied; the eggs always ride in the top tube. Every fin has a through-the-wall tab; every rail button reaches the rail. ` +
+    (r.imperfect_flights ? `Each design then flew ${r.imperfect_flights} times with real-world imperfections and was aimed so its average flight hits the target. Best first: lowest average score of those flights, then weight margin.`
+      : `Best first: score plus what a wind forecast off by 2½ mph would cost, then weight margin.`);
   const orders = r.tube_orders || [];
   $("auto-orders-box").hidden = !orders.length;
   $("auto-orders").replaceChildren(...orders.map(o => el("li", o.best ? "on" : "",
     el("strong", "", `${o.best ? "✓ " : ""}${o.label}`), el("br"),
     o.failed ? `Didn't work with this motor: ${o.failed}.` :
-      `Best: score ${fmt(o.score)} (expected ${fmt(o.expected_score)}), ${B().alt(o.apogee_ft)}, ${fmt(o.mass_g, 0)} g, ${fmt(o.stability_cal, 2)} cal, ` +
+      `Best: score ${fmt(o.score)} (${r.imperfect_flights ? "average with imperfections" : "expected"} ${fmt(o.expected_score)}), ${B().alt(o.apogee_ft)}, ${fmt(o.mass_g, 0)} g, ${fmt(o.stability_cal, 2)} cal, ` +
       (o.wind_spread_ft != null ? `${fmt(o.wind_spread_ft, 0)} ft wind spread` : "wind not checked"))));
   const choice = r.motor_choice || [];
   $("auto-choice-box").hidden = !choice.length;
@@ -248,7 +268,8 @@ function renderAuto(r) {
     const top = el("div", "top2", el("span", "nm", m.fin_shape ? `${d.rank}. ${m.fin_shape} fins, ${lower(m.tube_layout)}` : `${d.rank}. ${d.motor}`));
     if (d.rank === 1) top.append(el("span", "badge-rec", "Best"));
     card.append(top);
-    card.append(el("div", "nums", `${B().alt(m.apogee_ft)}, ${fmt(m.duration_s)} s, score ${fmt(m.score)}, ${fmt(m.mass_g, 0)} g, ${fmt(m.stability_cal, 2)} cal`));
+    card.append(el("div", "nums", `${m.real_world ? "Perfect flight: " : ""}${B().alt(m.apogee_ft)}, ${fmt(m.duration_s)} s, score ${fmt(m.score)}, ${fmt(m.mass_g, 0)} g, ${fmt(m.stability_cal, 2)} cal`));
+    if (m.real_world) card.append(realWorld(m.real_world, r.target_apogee_ft, "Real world"));
     if (m.stack) card.append(stackView(m));
     if (m.fin_shape) card.append(el("div", "idea", `${m.fin_count || 3} ${m.fin_shape.toLowerCase()} fins, ${B().len(m.fin_span_mm)} tall` +
       (m.fin_tab ? `, ${B().len(m.fin_tab.length_mm)} × ${B().len(m.fin_tab.height_mm)} tabs` : "") +
@@ -280,6 +301,8 @@ async function startAuto() {
   const target = Number($("auto-target").value), egg = Number($("auto-egg").value), prot = Number($("auto-protector").value), alt = Number($("auto-alt").value);
   if (!(target >= 700 && target <= 900)) return autoStatus("failed", "Check inputs", "Target apogee must be 700 to 900 ft.");
   if (!(egg >= 40 && egg <= 80) || !(prot >= 0 && prot <= 80) || !(alt >= 0 && alt <= 60)) return autoStatus("failed", "Check inputs", "Egg 40–80 g, protector 0–80 g, altimeter 0–60 g.");
+  const opt = autoOptions();
+  if (typeof opt === "string") { $("auto-details").open = true; return autoStatus("failed", "Check inputs", opt); }
   const { weather: w, id } = weather();
   if (autoWatch) autoWatch();
   $("auto-start").disabled = true;
@@ -288,7 +311,7 @@ async function startAuto() {
     const ref = await addDoc(collection(db, "auto_runs"), {
       schema_version: 1, uid: user.uid, created_at: serverTimestamp(), status: "pending", weather: w, target_apogee_ft: target,
       budget_s: Number($("auto-budget").value), payload: { egg_g: egg, protector_g: prot, altimeter_g: alt }, ...(id ? { conditions_id: id } : {}),
-      ...($("auto-motor").value ? { motor_key: $("auto-motor").value } : {}),
+      ...($("auto-motor").value ? { motor_key: $("auto-motor").value } : {}), options: opt,
     });
     autoStatus("", "Queued", "Waiting for the simulation worker…");
     let started = false;
@@ -306,6 +329,40 @@ async function startAuto() {
   }
 }
 $("auto-start").addEventListener("click", startAuto);
+
+// Rocket and launch details for the automatic designer (autodesign.DEFAULT_OPTIONS); a string is what's wrong.
+const AUTO_FIELDS = ["auto-rail", "auto-rail-v", "auto-stab", "auto-glue", "auto-fin-stock", "auto-dia", "auto-chute", "auto-gust", "auto-single", "auto-real"];
+function autoOptions() {
+  const n = (id) => Number($(id).value), gust = $("auto-gust").value.trim();
+  const o = { rail_ft: n("auto-rail"), min_rail_fps: n("auto-rail-v"), min_stability_cal: n("auto-stab"), glue_g: n("auto-glue"),
+    fin_stock: $("auto-fin-stock").value, motor_dia_mm: n("auto-dia"), stock_chutes: $("auto-chute").value === "stock",
+    single_use: $("auto-single").checked, imperfect: $("auto-real").checked };
+  if (!(o.rail_ft >= 3 && o.rail_ft <= 12)) return "Launch rail must be 3 to 12 ft.";
+  if (!(o.min_rail_fps >= 30 && o.min_rail_fps <= 80)) return "Slowest off the rail must be 30 to 80 ft/s.";
+  if (!(o.min_stability_cal >= 1 && o.min_stability_cal <= 3)) return "Lowest stability must be 1 to 3 cal.";
+  if (!(o.glue_g >= 0 && o.glue_g <= 80)) return "Glue and paint must be 0 to 80 g.";
+  if (gust) {
+    const g = Number(gust), wind = weather().weather.wind_mph;
+    if (!(g >= wind && g <= 80)) return `Gusts must be at least the wind (${fmt(wind)} mph) and at most 80 mph.`;
+    o.gust_mph = g;
+  }
+  return o;
+}
+function autoDetailsSum() {
+  const o = autoOptions();
+  $("auto-details-sum").textContent = typeof o === "string" ? "" :
+    `${fmt(o.rail_ft)} ft rail, ${$("auto-fin-stock").selectedOptions[0].textContent} fins, ${fmt(o.glue_g, 0)} g glue and paint` +
+    `${o.stock_chutes ? ", store parachutes" : ""}${o.single_use ? ", single use" : ""}, ${o.imperfect ? "real-world check on" : "perfect flights only"}`;
+}
+try {
+  const saved = JSON.parse(localStorage.getItem("athens-auto-options") || "{}");
+  for (const id of AUTO_FIELDS) if (id in saved) { if ($(id).type === "checkbox") $(id).checked = !!saved[id]; else $(id).value = saved[id]; }
+} catch {}
+for (const id of AUTO_FIELDS) $(id).addEventListener("change", () => {
+  autoDetailsSum();
+  try { localStorage.setItem("athens-auto-options", JSON.stringify(Object.fromEntries(AUTO_FIELDS.map(k => [k, $(k).type === "checkbox" ? $(k).checked : $(k).value])))); } catch {}
+});
+autoDetailsSum();
 
 // Motor for the automatic designer: the same motors it would screen, narrowed by the filter box.
 function autoMotors() {

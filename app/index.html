@@ -43,6 +43,7 @@
   .input input::placeholder { font-size: 1.125rem; font-weight: 400; }
   .input .unit { flex: none; color: var(--muted); padding-left: 0.5rem; }
   .hint { font-size: 0.8125rem; line-height: 1.4; color: var(--muted); }
+  label .opt { font-weight: 400; color: var(--muted); }
   .field.invalid .input { border-color: var(--bad); box-shadow: inset 0 0 0 1px var(--bad); }
   .field.invalid .hint { color: var(--bad-fg); font-weight: 600; }
 
@@ -144,8 +145,13 @@
       </div>
       <div class="field" data-min="-40" data-max="130">
         <label for="temperature_f">Air temperature</label>
-        <div class="input"><input id="temperature_f" aria-describedby="temperature_f-hint" name="temperature_f" type="number" step="any" placeholder="e.g. 62" enterkeyhint="done" autocomplete="off" required><span class="unit">&deg;F</span></div>
+        <div class="input"><input id="temperature_f" aria-describedby="temperature_f-hint" name="temperature_f" type="number" step="any" placeholder="e.g. 62" enterkeyhint="next" autocomplete="off" required><span class="unit">&deg;F</span></div>
         <span class="hint" id="temperature_f-hint">&minus;40 to 130 &deg;F</span>
+      </div>
+      <div class="field" data-min="0" data-max="80" data-optional="1">
+        <label for="gust_mph">Gusts <span class="opt">(optional)</span></label>
+        <div class="input"><input id="gust_mph" aria-describedby="gust_mph-hint" name="gust_mph" type="number" inputmode="decimal" step="any" placeholder="e.g. 14" enterkeyhint="done" autocomplete="off"><span class="unit">mph</span></div>
+        <span class="hint" id="gust_mph-hint">Peak gusts, at least the wind speed; simulations use them for gustiness</span>
       </div>
     </div>
     <div class="actions">
@@ -193,7 +199,7 @@
     query, where, limit, orderBy, serverTimestamp, onSnapshot
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-  const FIELDS = ["elevation_ft", "wind_mph", "humidity_pct", "temperature_f"];
+  const FIELDS = ["elevation_ft", "wind_mph", "humidity_pct", "temperature_f", "gust_mph"];
   const form = document.getElementById("form");
   const saveBtn = document.getElementById("save");
   const statusEl = document.getElementById("status");
@@ -236,8 +242,9 @@
       const field = input.closest(".field");
       const min = Number(field.dataset.min), max = Number(field.dataset.max);
       const raw = input.value.trim();
+      if (raw === "" && field.dataset.optional) { field.classList.remove("invalid"); input.removeAttribute("aria-invalid"); continue; }
       const n = raw === "" ? NaN : Number(raw);
-      const valid = Number.isFinite(n) && n >= min && n <= max;
+      const valid = Number.isFinite(n) && n >= min && n <= max && !(name === "gust_mph" && n < (values.wind_mph ?? 0));
       field.classList.toggle("invalid", !valid);
       input.setAttribute("aria-invalid", String(!valid));
       if (!valid) ok = false; else values[name] = n;
@@ -282,7 +289,7 @@
         first.append(when(d.created_at));
         if (named()) { const s = document.createElement("span"); s.className = "by" + (by.mine ? " mine" : ""); s.textContent = by.mine ? "yours" : by.name; first.append(s); }
         tr.appendChild(first);
-        for (const text of [fmt(w.elevation_ft, " ft"), fmt(w.wind_mph, " mph"), fmt(w.humidity_pct, "%"), fmt(w.temperature_f, " °F")]) {
+        for (const text of [fmt(w.elevation_ft, " ft"), fmt(w.wind_mph, " mph") + (w.gust_mph != null ? `, gusts ${fmt(w.gust_mph, "")}` : ""), fmt(w.humidity_pct, "%"), fmt(w.temperature_f, " °F")]) {
           const td = document.createElement("td"); td.textContent = text; tr.appendChild(td);
         }
         const act = document.createElement("td");
@@ -423,7 +430,7 @@
       const head = document.createElement("strong");
       head.textContent = "Conditions saved.";
       const vals = document.createElement("div");
-      vals.textContent = `${fmt(stored.elevation_ft, " ft")} elevation, ${fmt(stored.wind_mph, " mph")} wind, ${fmt(stored.humidity_pct, "%")} humidity, ${fmt(stored.temperature_f, " °F")}`;
+      vals.textContent = `${fmt(stored.elevation_ft, " ft")} elevation, ${fmt(stored.wind_mph, " mph")} wind${stored.gust_mph != null ? ` (gusts ${fmt(stored.gust_mph, " mph")})` : ""}, ${fmt(stored.humidity_pct, "%")} humidity, ${fmt(stored.temperature_f, " °F")}`;
       const meta = document.createElement("div");
       meta.className = "meta";
       meta.textContent = `Saved ${when(snap.data().created_at)}. Choose them under Launch conditions on the Fly tab, or simulate the team rocket now.`;

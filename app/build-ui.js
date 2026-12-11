@@ -974,6 +974,27 @@
         cell("Peak acceleration", fmt(p.max_acceleration_g, 1) + " g"),
         cell("Descent", speed(p.descent_rate_fps)));
     }
+    // Real world: the same rocket flown many times with imperfections (motor, delay, drag, parachute, weight, wind error,
+    // gusts, thermals, rail tilt, fin misalignment), from sim/dispersion.py on the worker.
+    const rw = f && f.real_world, box = $("results-rw");
+    box.replaceChildren();
+    if (rw) {
+      const a = rw.apogee_ft, d = rw.duration_s, t = f.target_apogee_ft, lo = t - 100;
+      const at = (v) => `${Math.max(0, Math.min(100, (v - lo) / 2))}%`;
+      const bar = h("div", "rw-bar");
+      bar.setAttribute("role", "img");
+      bar.setAttribute("aria-label", `Apogee from ${fmt(a.p10, 0)} to ${fmt(a.p90, 0)} ft in 8 of 10 flights; the target ±25 ft is shaded`);
+      const piece = (cls, from, to) => { const e = h("span", cls); e.style.left = at(from); e.style.width = `calc(${at(to)} - ${at(from)})`; bar.append(e); };
+      piece("goal", t - 25, t + 25); piece("band", a.p10, a.p90);
+      const tick = h("span", "tick"); tick.style.left = at(a.mean); bar.append(tick);
+      box.append(h("div", "rw", h("strong", "", `Real world (${rw.flights} flights with imperfections): `),
+        `apogee ${alt(a.p10)} to ${alt(a.p90)} in 8 of 10 flights (average ${alt(a.mean)}), duration ${fmt(d.p10, 1)} to ${fmt(d.p90, 1)} s. ` +
+        `Average score ${fmt(rw.score.mean, 1)}, 1 in 10 worse than ${fmt(rw.score.p90, 1)}; ${rw.within_25_ft_pct}% within 25 ft, ${rw.in_window_pct}% in the 37–40 s window.` +
+        (Math.abs(rw.bias_ft) >= 5 ? ` Imperfect flights average ${alt(Math.abs(rw.bias_ft))} ${rw.bias_ft < 0 ? "lower" : "higher"} than the perfect one: aim for that.` : ""), bar,
+        h("div", "rw-scale", h("span", "", alt(t - 100)), h("span", "", alt(t)), h("span", "", alt(t + 100))),
+        h("div", "rw-legend", "Green: target ± 25 ft. Blue: 8 of 10 flights. Line: average.")),
+        h("p", "note", "Each flight draws its own motor impulse (±3 %), ejection delay (±0.5 s), drag (±5 %), parachute opening (±8 %), built weight (±1.5 %), wind forecast error, gusts, thermals, rail tilt and fin misalignment."));
+    }
   }
   function renderDock(r) {
     const s = S(), set = (id, t, cls) => { const e = $(id); e.textContent = t; e.className = cls || ""; };

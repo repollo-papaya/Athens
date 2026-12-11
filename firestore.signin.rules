@@ -78,7 +78,8 @@ service cloud.firestore {
     // Launch conditions (category 1, weather). Units are in the field names.
     function validWeather(w) {
       return w.keys().hasAll(['elevation_ft', 'wind_mph', 'humidity_pct', 'temperature_f'])
-        && w.keys().hasOnly(['elevation_ft', 'wind_mph', 'humidity_pct', 'temperature_f'])
+        && w.keys().hasOnly(['elevation_ft', 'wind_mph', 'humidity_pct', 'temperature_f', 'gust_mph'])
+        && (!('gust_mph' in w) || inRange(w.gust_mph, 0, 80))
         && inRange(w.elevation_ft, -1500, 15000)
         && inRange(w.wind_mph, 0, 60)
         && inRange(w.humidity_pct, 0, 100)
@@ -190,7 +191,7 @@ service cloud.firestore {
       allow create: if isMember()
         && request.resource.data.keys().hasAll(['schema_version', 'uid', 'created_at', 'status', 'weather', 'target_apogee_ft'])
         && request.resource.data.keys().hasOnly(['schema_version', 'uid', 'created_at', 'status', 'weather', 'target_apogee_ft',
-                                                 'budget_s', 'payload', 'conditions_id', 'motor_key'])
+                                                 'budget_s', 'payload', 'conditions_id', 'motor_key', 'options'])
         && request.resource.data.schema_version == 1
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.created_at == request.time
@@ -199,6 +200,7 @@ service cloud.firestore {
         && inRange(request.resource.data.target_apogee_ft, 700, 900)
         && (!('budget_s' in request.resource.data) || inRange(request.resource.data.budget_s, 45, 600))
         && (!('payload' in request.resource.data) || (request.resource.data.payload is map && request.resource.data.payload.size() <= 5))
+        && (!('options' in request.resource.data) || (request.resource.data.options is map && request.resource.data.options.size() <= 12))
         && (!('conditions_id' in request.resource.data) || (request.resource.data.conditions_id is string
               && request.resource.data.conditions_id.size() <= 64))
         && (!('motor_key' in request.resource.data) || (request.resource.data.motor_key is string

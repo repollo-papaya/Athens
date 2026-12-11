@@ -567,6 +567,9 @@ def run_job(orl, job: dict, calibration) -> dict:
     }
 
 
+IMPERFECT_FLIGHTS = 20
+
+
 def run_spec(orl, job: dict, calibration) -> dict:
     """Simulate a rocket built in the app from a blank page or a template (a part list)."""
     from build import TEMPLATE, build_rocket, check_spec, set_motor
@@ -610,10 +613,26 @@ def run_spec(orl, job: dict, calibration) -> dict:
     result = simulate()
     p = result["predicted"]
     r10 = simulate(10)["predicted"]
+    # The same rocket flown IMPERFECT_FLIGHTS times with real-world imperfections (sim/dispersion.py): how far real
+    # flights scatter around the perfect one.
+    real_world = None
+    if job.get("imperfect", True) is not False:
+        from dispersion import Imperfections, fly_many
+
+        def doc_for(d_s):
+            doc = orl.load_doc(str(TEMPLATE))
+            build_rocket(doc.getRocket(), spec)
+            set_motor(doc.getRocket(), motor, d_s)
+            return doc
+        real_world = fly_many(orl, doc_for, launch, calibration_for(calibration, TEMPLATE.name), float(job.get("target_apogee_ft", 800)),
+                              thrust_scale=entry["total_impulse_ns"] / float(motor.getTotalImpulseEstimate()), delay_s=delay,
+                              mass_g=result["rocket"]["liftoff"]["mass_g"], n=IMPERFECT_FLIGHTS, imp=Imperfections(gust_mph=gust_of(w)),
+                              liftoff_mass_g=float(liftoff) if liftoff is not None else None, nominal=p, deadline=time.time() + 40)
     flight = {"conditions": w, "calibration_id": result["calibration_id"], "predicted": p, "score": result["score"],
               "target_apogee_ft": result["target_apogee_ft"],
               "sensitivity": {"apogee_ft_per_10g": round(r10["apogee_ft"] - p["apogee_ft"], 2),
-                              "duration_s_per_10g": round(r10["duration_s"] - p["duration_s"], 3)}}
+                              "duration_s_per_10g": round(r10["duration_s"] - p["duration_s"], 3)},
+              **({"real_world": real_world} if real_world else {})}
     design = export(orl, result.pop("_doc"), flight=flight, source="built in the app")
     return {
         "sim_version": result["sim_version"], "calibration_id": result["calibration_id"],
@@ -625,6 +644,7 @@ def run_spec(orl, job: dict, calibration) -> dict:
         "stability_off_rail_cal": p["stability_off_rail_cal"], "min_stability_cal": p["min_stability_cal"],
         "descent_rate_fps": p["descent_rate_fps"], "landing_distance_ft": p["landing_distance_ft"],
         "target_apogee_ft": result["target_apogee_ft"], "score": result["score"], "warnings": result["warnings"],
+        **({"real_world": real_world} if real_world else {}),
         "design_json": json.dumps(design),
     }
 
@@ -664,6 +684,38 @@ def handle_chat(store: Store, orl, calibration, doc: dict) -> None:
         store.update(doc, {"status": "failed", "error": msg[:500]}, server_time=["finished_at"])
 
 
+def gust_of(w: dict):
+    """Gust forecast from the launch conditions, if they have one and it's sensible."""
+    g = w.get("gust_mph")
+    return float(g) if isinstance(g, (int, float)) and not isinstance(g, bool) and float(w["wind_mph"]) <= g <= 80 else None
+
+
+def auto_options(o: dict, w: dict) -> dict:
+    """The automatic designer's settings from the app (autodesign.DEFAULT_OPTIONS), checked."""
+    from autodesign import DEFAULT_OPTIONS, FIN_STOCK
+    if not isinstance(o, dict):
+        raise ValueError("options must be a map")
+    out = dict(DEFAULT_OPTIONS)
+    for key, lo, hi in (("rail_ft", 3, 12), ("min_rail_fps", 30, 80), ("min_stability_cal", 1.0, 3.0), ("glue_g", 0, 80)):
+        if key in o:
+            out[key] = _num(o, key, lo, hi, key)
+    if "fin_stock" in o:
+        if o["fin_stock"] not in FIN_STOCK:
+            raise ValueError(f"fin_stock must be one of {', '.join(FIN_STOCK)}")
+        out["fin_stock"] = o["fin_stock"]
+    if "motor_dia_mm" in o:
+        if o["motor_dia_mm"] not in (0, 24, 29):
+            raise ValueError("motor_dia_mm must be 0 (any), 24 or 29")
+        out["motor_dia_mm"] = o["motor_dia_mm"]
+    for key in ("single_use", "stock_chutes", "imperfect"):
+        if key in o:
+            if not isinstance(o[key], bool):
+                raise ValueError(f"{key} must be true or false")
+            out[key] = o[key]
+    out["gust_mph"] = _num(o, "gust_mph", float(w["wind_mph"]), 80, "gust_mph") if o.get("gust_mph") is not None else gust_of(w)
+    return out
+
+
 def handle_auto(store: Store, orl, calibration, doc: dict) -> None:
     """An automatic design run: search motors, fins, ballast and parachute for the ARC goals."""
     from autodesign import run as autodesign
@@ -687,8 +739,10 @@ def handle_auto(store: Store, orl, calibration, doc: dict) -> None:
         motor_key = job.get("motor_key") or None
         if motor_key is not None and (not isinstance(motor_key, str) or len(motor_key) > 40):
             raise ValueError("motor_key must be a motor key such as 'F63R|Aerotech'")
+        options = auto_options(job.get("options") or {}, w)
+        launch.rail_length_ft = options["rail_ft"]
         result = autodesign(orl, launch, calibration, target_ft=float(job.get("target_apogee_ft", 800)), budget_s=budget, payload=payload,
-                            motor_key=motor_key,
+                            motor_key=motor_key, options=options,
                             progress=lambda stage: store.update(doc, {"stage": stage[:120]}))
         store.update(doc, {"status": "done", "stage": "Done", "result": result}, server_time=["finished_at"])
         print(f"{job_id}: done in {time.time() - t0:.0f}s — {len(result['designs'])} designs with {result.get('motor', '?')}", flush=True)

@@ -154,6 +154,48 @@ part lists, which open in the builder or save to the team's designs.
 
     python sim/autodesign.py --budget-s 180          # first run: 42 motors, 92 flights, 99 s, 5 designs within 3 ft of 800 ft
 
+### Settings from the app (`options` on an `auto_runs` request)
+
+`rail_ft` (launch rail, 3–12 ft), `min_rail_fps` (designs slower off the rail are dropped, 30–80 ft/s),
+`min_stability_cal` (fins are sized for it before ballast, 1–3), `glue_g` (fillets, epoxy and paint, added as a
+mass near the fins, 0–80 g), `fin_stock` (1/16, 3/32 or 1/8 in balsa, 1/16 or 1/8 in birch plywood),
+`motor_dia_mm` (0 any, 24 or 29), `single_use` (no reloads), `stock_chutes` (store sizes 12–48 in only),
+`imperfect` (the real-world check below) and `gust_mph` (else the launch conditions' `gust_mph`).
+Checked in `sim/worker.py` (`auto_options`); defaults in `autodesign.DEFAULT_OPTIONS`.
+
+## Real-world imperfections (`sim/dispersion.py`)
+
+One OpenRocket flight is the rocket exactly as drawn in a steady wind, so it comes out too perfect.
+Real flights scatter, so each design is also flown many times, each flight drawing its own
+imperfections (1 sigma, clipped at 2.5 sigma):
+
+| Imperfection | 1 sigma | How it's applied |
+|---|---|---|
+| Motor impulse | 3 % | thrust listener scale |
+| Ejection delay | 0.5 s | delay set on the motor |
+| Drag (paint, fillets, fin edges) | 5 % | `postAerodynamicCalculation` scales CD and axial CD |
+| Parachute opening | 8 % | parachute CD |
+| Built weight | 1.5 % | mass added keeping the CG |
+| Wind forecast | max(1.5 mph, 25 %), direction 30° | launch wind |
+| Gusts | turbulence = (gust − wind) / (2.5 × wind), else 20 % | OpenRocket's pink-noise wind, new seed each flight |
+| Thermals | 1 ft/s | `postWindModel` adds vertical air (rising air is negative z there: OpenRocket adds the wind vector to the rocket's velocity) |
+| Rail tilt | 1°, random direction | launch rod angle and direction |
+| Fin misalignment | 0.3° | fin cant |
+
+Checked on a tuned F63R design at 5 mph: 30 imperfect flights scatter ±30 ft in apogee and ±4.2 s in
+duration; the team's 38 logged flights scatter ±37.5 ft and ±5.2 s around the calibrated simulator
+(`data/calibration.json`), which also holds measurement and build error. Imperfect flights average
+about 8–10 ft lower than the perfect one (gusts and weathercocking).
+
+- **Fly tab** (`run_spec`): 20 imperfect flights after the normal one (about 15 s); the result and the
+  exported design's `flight.real_world` hold the range, average score, % within 25 ft and % in the window.
+- **Auto design** (step 5): every design is flown 10, 14 or 20 times (quick, normal, thorough), re-aimed
+  (ballast and parachute) so the AVERAGE imperfect flight hits the target and the middle of the
+  duration window, and ranked by its average score. All designs see the same draws (same seed), so
+  they're compared fairly.
+
+    python sim/autodesign.py --motor 'F63R|Aerotech' --budget-s 150 --gust-mph 12    # 229 flights, 139 s
+
 ## Design chat (tab removed from the app for now)
 
 The Ask AI tab was taken out of the design page; the worker code and Firestore rules stay so it can come back later.

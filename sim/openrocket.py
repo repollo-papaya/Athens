@@ -103,6 +103,7 @@ class Launch:
     rail_length_ft: float = 6.0        # the design has rail buttons: a 6 ft rail
     rail_angle_deg: float = 0.0        # tilt from vertical
     launch_into_wind: bool = False     # tilt the rail into the wind
+    rail_dir_deg: float | None = None  # compass direction the rail leans toward; None: the wind's direction
     latitude_deg: float = 38.9         # ARC Finals, Great Meadow, Virginia
     longitude_deg: float = -77.8
     time_step_s: float = 0.01          # RK4 step; see sim/README.md for the convergence check
@@ -207,7 +208,7 @@ def configure(orl, doc, launch: Launch, *, motor: str | None = None, manufacture
     # Launch rail
     o.setLaunchRodLength(launch.rail_length_ft * FT)
     o.setLaunchRodAngle(math.radians(launch.rail_angle_deg))
-    o.setLaunchRodDirection(math.radians(launch.wind_from_deg))
+    o.setLaunchRodDirection(math.radians(launch.wind_from_deg if launch.rail_dir_deg is None else launch.rail_dir_deg))
     o.setLaunchIntoWind(launch.launch_into_wind)
 
     # Integrator

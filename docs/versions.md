@@ -34,6 +34,8 @@ Everything after Athens 1.0. Made for beginners, laid out for a computer first a
   - On a computer, the 3D print tab shows the parts down the left and the chosen part on the right, with the 3D view and the drawing side by side.
   - **Wood tab.** On a computer, each drawing sits beside its numbers.
   - **Auto design: three tube orders.** BT-80 on top over a BT-70 at the motor, BT-70 on top over a BT-80 at the motor (with a 3D-printed BT-70 nose cone), and BT-80 on top with a BT-70 waist and a BT-80 at the motor. The eggs and altimeter always ride in the top tube. Each design shows a side view and a top-to-bottom list of what goes in each tube.
+  - **Real-world imperfections.** Simulations fly each rocket many times with motor, delay, drag, parachute, weight, wind-forecast, gust, thermal, rail-tilt and fin-alignment scatter (`sim/dispersion.py`). The Fly tab shows the range real flights would land in; Auto design aims each design so the average imperfect flight hits the target and ranks by average score.
+  - **Auto design settings.** Rail length, slowest speed off the rail, lowest stability, glue and paint weight, fin stock (balsa or plywood), motor size, single-use motors only, store parachute sizes, and gusts. The Conditions page has an optional gusts field, filled in from the forecast.
   - **Guide tab (new).**
     - a shopping list with this rocket's sizes
     - build steps with this rocket's measurements (tube lengths, fin slot positions, ring positions, rail button positions, nose weight, CG)

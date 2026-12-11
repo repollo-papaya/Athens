@@ -306,6 +306,18 @@
   .cand .fail { color: var(--bad); font-size: 0.875rem; }
   .cand .actions { margin-top: 0.4rem; }
   .stack { display: grid; gap: 0.35rem; margin: 0.2rem 0; max-width: 85ch; }
+  .auto-details { grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); margin-top: 0.4rem; }
+  .auto-details .checks { display: grid; gap: 0.2rem; font-weight: 400; }
+  .auto-details .checks .hint, .auto-details .fld .hint { font-weight: 400; }
+  #auto-details summary .sum { color: var(--muted); font-weight: 400; margin-left: 0.4rem; }
+  .rw { font-size: 0.875rem; line-height: 1.45; }
+  .rw strong { font-weight: 600; }
+  .rw-bar { position: relative; height: 0.75rem; border-radius: 4px; background: var(--line); margin: 0.45rem 0 0; max-width: 26rem; }
+  .rw-bar .band { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: color-mix(in srgb, var(--act) 45%, transparent); }
+  .rw-bar .goal { position: absolute; top: -0.15rem; bottom: -0.15rem; border: 2px solid var(--ok-fg); border-radius: 3px; z-index: 1; }
+  .rw-bar .tick { position: absolute; top: -0.3rem; bottom: -0.3rem; width: 3px; margin-left: -1px; background: var(--fg); z-index: 2; }
+  .rw-scale { display: flex; justify-content: space-between; max-width: 26rem; font-size: 0.75rem; color: var(--muted); margin-top: 0.25rem; white-space: nowrap; }
+  .rw-legend { font-size: 0.75rem; color: var(--muted); margin: 0.1rem 0 0.4rem; }
   .stack-svg { width: 100%; max-width: 600px; height: auto; display: block; }
   .stack-svg .st-plain { fill: var(--surface, #fff); stroke: var(--muted); stroke-width: 1.2; }
   .stack-svg .st-eggs { fill: var(--act-soft, #e6ecff); stroke: var(--act, #1d4ed8); stroke-width: 1.4; }
@@ -708,6 +720,7 @@
         <p class="note" id="results-head"></p>
       </div>
       <dl class="results" id="results"></dl>
+      <div id="results-rw"></div>
     </div>
     <div class="twocol">
       <div class="card panel-pad"><h2>Suggestions</h2><ul class="sugg" id="sugg-full"></ul></div>
@@ -740,6 +753,33 @@
           <span class="hint" id="auto-motor-hint">Every design in a run uses one motor: the best one the search finds, or the one you pick.</span>
         </div>
       </div>
+      <details class="more" id="auto-details"><summary>Rocket and launch details <span class="sum" id="auto-details-sum"></span></summary>
+        <div class="fields auto-details">
+          <label class="fld">Launch rail<span class="box"><input id="auto-rail" type="number" inputmode="decimal" value="6" step="0.5" min="3" max="12"><span>ft</span></span>
+            <span class="hint">The rail the rocket leaves from.</span></label>
+          <label class="fld">Slowest off the rail<span class="box"><input id="auto-rail-v" type="number" inputmode="decimal" value="45" step="1" min="30" max="80"><span>ft/s</span></span>
+            <span class="hint">Slower and the fins can't steer it yet; 45 ft/s is a common minimum.</span></label>
+          <label class="fld">Lowest stability<span class="box"><input id="auto-stab" type="number" inputmode="decimal" value="1.3" step="0.1" min="1" max="3"><span>cal</span></span>
+            <span class="hint">Fins are sized for this before ballast. 1–2 cal is usual.</span></label>
+          <label class="fld">Glue and paint<span class="box"><input id="auto-glue" type="number" inputmode="decimal" value="15" step="1" min="0" max="80"><span>g</span></span>
+            <span class="hint">What fillets, epoxy and paint add. Weigh a built rocket against its parts to know yours.</span></label>
+          <label class="fld">Fin stock<span class="box"><select id="auto-fin-stock">
+            <option value="balsa_1_16" selected>1/16 in balsa</option><option value="balsa_3_32">3/32 in balsa</option><option value="balsa_1_8">1/8 in balsa</option>
+            <option value="ply_1_16">1/16 in birch plywood</option><option value="ply_1_8">1/8 in birch plywood</option></select></span>
+            <span class="hint">What the team will cut the fins from.</span></label>
+          <label class="fld">Motor size<span class="box"><select id="auto-dia"><option value="0" selected>24 or 29 mm</option><option value="24">24 mm only</option><option value="29">29 mm only</option></select></span>
+            <span class="hint">Only used for Best motor.</span></label>
+          <label class="fld">Parachute<span class="box"><select id="auto-chute"><option value="any" selected>Any size (make your own)</option><option value="stock">Store sizes only</option></select></span>
+            <span class="hint">Store sizes: 12, 15, 18, 24, 30, 36, 42, 48 in.</span></label>
+          <label class="fld">Gusts<span class="box"><input id="auto-gust" type="number" inputmode="decimal" step="1" min="0" max="80" placeholder="from forecast"><span>mph</span></span>
+            <span class="hint">Peak gusts. Empty: the launch conditions' gusts, or ordinary gustiness.</span></label>
+          <div class="fld wide checks">
+            <label class="check"><input type="checkbox" id="auto-single"> Single-use motors only (reloads need an adult to buy)</label>
+            <label class="check"><input type="checkbox" id="auto-real" checked> Real-world check: fly each design many times with imperfections</label>
+            <span class="hint">Each flight draws its own motor impulse (±3 %), ejection delay (±0.5 s), drag (±5 %), parachute opening (±8 %), built weight (±1.5 %), wind forecast error, gusts, thermals (±1 ft/s), rail tilt and fin misalignment. The designs are aimed so the average flight hits the target and ranked by their average score. Your 38 logged flights scattered about ±37 ft and ±5 s around the simulator, about what these imperfections give.</span>
+          </div>
+        </div>
+      </details>
       <div class="actions">
         <button type="button" class="btn primary" id="auto-start" disabled>Start designing</button>
         <span class="pill" id="auto-status" hidden></span>
