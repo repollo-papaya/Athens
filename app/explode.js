@@ -97,7 +97,11 @@
     if (prof.length < 3) return [];
     return G().sweep(prof, thetas(n)).map(t => t.map(v => [v[2], v[0], v[1]]));
   }
-  const tubeMesh = (L, ro, ri, n) => ri > 0.05 ? revolve([[0, ro], [L, ro], [L, ri], [0, ri]], n) : revolve([[0, 0], [0, ro], [L, ro], [L, 0]], n);
+  // long walls are cut into rings so the far inside wall never sorts in front of the near outside wall
+  function tubeMesh(L, ro, ri, n) {
+    const m = Math.max(1, Math.min(10, Math.ceil(L / Math.max(4, ro * 1.5)))), along = (r, rev) => Array.from({ length: m + 1 }, (_, i) => [(rev ? m - i : i) * L / m, r]);
+    return ri > 0.05 ? revolve([...along(ro), ...along(ri, true)], n) : revolve([[0, 0], ...along(ro), [L, 0]], n);
+  }
   function capsule(L, R, n) {
     const rr = Math.min(R, L / 2) * 0.7, pts = [[0, 0]];
     for (let i = 1; i <= 4; i++) { const a = i / 4 * Math.PI / 2; pts.push([rr - rr * Math.cos(a), R - rr + rr * Math.sin(a)]); }
@@ -145,9 +149,12 @@
   }
   const rotX = (tris, th) => { const c = Math.cos(th), s = Math.sin(th); return tris.map(t => t.map(([x, y, z]) => [x, y * c - z * s, y * s + z * c])); };
 
-  // A part's material colour (light, as the real thing looks). CSS can override with --xv-<key>.
-  const COLORS = { plastic: "#eef0f5", kraft: "#c9a477", card: "#b48a5c", balsa: "#e8cf9c", ply: "#d2ae74", chute: "#d8452f", cord: "#f0c043",
-    payload: "#8c98b8", egg: "#f4ecdc", motor: "#5f6b86", button: "#2d3140", foam: "#f2f2ea", glass: "#9fc0a6", metal: "#b9c0cc" };
+  // A part's material: its colour (light, as the real thing looks; CSS can override with --xv-<key>), how glossy
+  // it is (spec, shine) and whether highlights take its own colour (metal).
+  const COLORS = { plastic: "#eef0f4", kraft: "#c69b68", card: "#ad8256", balsa: "#e7cd9a", ply: "#cda46b", chute: "#d8452f", cord: "#e9b93c",
+    payload: "#7f8aa8", egg: "#f4ecdc", motor: "#a3abba", button: "#2b2f3b", foam: "#f0efe6", glass: "#9fc0a6", metal: "#b9c0cc" };
+  const MAT = { plastic: [0.55, 48], kraft: [0.1, 6], card: [0.08, 6], balsa: [0.06, 5], ply: [0.1, 8], chute: [0.18, 12], cord: [0.1, 6],
+    payload: [0.3, 20], egg: [0.25, 18], motor: [0.75, 26, 1], button: [0.45, 36], foam: [0.03, 4], glass: [0.5, 36], metal: [0.85, 30, 1] };
   function colorKey(c) {
     const m = (c.material || "").toLowerCase();
     if (/balsa|basswood|spruce|pine/.test(m)) return "balsa";
@@ -260,9 +267,12 @@
       } catch (err) { /* a part we cannot draw is still listed */ }
       p.color = colorKey(c);
     }
-    // flatten each piece: assembled world positions, normals, local bounds along X
+    // flatten each piece: assembled world positions, normals, a per-face tone (the inside of a tube sits in its
+    // own shadow, a motor's nozzle end is black), local bounds along X and a side silhouette for the minimap
+    const SIL = 24;
     for (const pc of pieces) {
-      const x0 = pc.part.x, n = pc.tris.length, v = new Float32Array(n * 9), nn = new Float32Array(n * 3);
+      const x0 = pc.part.x, n = pc.tris.length, v = new Float32Array(n * 9), nn = new Float32Array(n * 3), tone = new Float32Array(n);
+      const type = pc.part.c.type, key = pc.part.color || colorKey(pc.part.c), Lm = pc.part.c.length_mm || 0;
       let lo = Infinity, hi = -Infinity, rmax = 0;
       pc.tris.forEach((t, i) => {
         for (let j = 0; j < 3; j++) { v[i * 9 + j * 3] = t[j][0] + x0; v[i * 9 + j * 3 + 1] = t[j][1]; v[i * 9 + j * 3 + 2] = t[j][2];
@@ -270,8 +280,28 @@
         const a = t[0], b = t[1], c = t[2], u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], q = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
         const nx = u[1] * q[2] - u[2] * q[1], ny = u[2] * q[0] - u[0] * q[2], nz = u[0] * q[1] - u[1] * q[0], l = Math.hypot(nx, ny, nz) || 1;
         nn[i * 3] = nx / l; nn[i * 3 + 1] = ny / l; nn[i * 3 + 2] = nz / l;
+        const cx = (a[0] + b[0] + c[0]) / 3, cy = (a[1] + b[1] + c[1]) / 3, cz = (a[2] + b[2] + c[2]) / 3, rc = Math.hypot(cy, cz);
+        let tn = 1;
+        if (!pc.dir && rc > 0.5 && (ny * cy + nz * cz) / (l * rc) < -0.5) tn = 0.62;                // inner wall of a tube or ring
+        else if (Math.abs(nx / l) > 0.95 && (key === "kraft" || key === "card")) tn = 1.1;          // the cut paper edge
+        if (type === "Motor") { if (cx > Lm - 4.5) tn = 0.3; else if (cx < 0.5) tn = 0.78; }       // nozzle end, forward closure
+        tone[i] = tn;
       });
-      Object.assign(pc, { v, n: nn, count: n, lo, hi, rmax });
+      // side silhouette (X against height), in assembled position: highest and lowest point in each slice
+      const span = Math.max(hi - lo, 1e-3), top = new Float32Array(SIL + 1).fill(NaN), bot = new Float32Array(SIL + 1).fill(NaN);
+      for (let i = 0; i < v.length; i += 3) {
+        const k = Math.round((v[i] - lo) / span * SIL), z = v[i + 2];
+        if (!(top[k] >= z)) top[k] = z; if (!(bot[k] <= z)) bot[k] = z;
+      }
+      for (const arr of [top, bot]) {          // slices with no vertex: straight line between their neighbours
+        let prev = -1;
+        for (let k = 0; k <= SIL; k++) if (!isNaN(arr[k])) {
+          if (prev >= 0) for (let m = prev + 1; m < k; m++) arr[m] = arr[prev] + (arr[k] - arr[prev]) * (m - prev) / (k - prev);
+          prev = k;
+        }
+        for (let k = 0; k <= SIL; k++) if (isNaN(arr[k])) arr[k] = 0;
+      }
+      Object.assign(pc, { v, n: nn, tone, count: n, lo, hi, rmax, sil: { top, bot } });
       delete pc.tris;
     }
     for (const p of parts) {
@@ -334,9 +364,10 @@
 
   // ---------------------------------------------------------------- view state and drawing
   const cv = $("xv-canvas"), mini = $("xv-mini");
-  const st = { t: 0, target: 0, yaw: -0.25, pitch: 0.28, zoom: 1, zoomT: 1, fx: 0, fy: 0, fz: 0, k: 1, ready: false };
+  const VIEW = { yaw: -0.42, pitch: 0.34 };
+  const st = { t: 0, target: 0, yaw: VIEW.yaw, pitch: VIEW.pitch, zoom: 1, zoomT: 1, fx: 0, fy: 0, fz: 0, k: 1, ready: false };
   let raf = 0, lastFrame = 0, hits = null, lastSize = "";
-  const ease = (t) => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+  const ease = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   const offsetOf = (p, pc, e) => [p.dx * e, pc.dir ? pc.dir[0] * p.radial * e : 0, pc.dir ? pc.dir[1] * p.radial * e : 0];
   function partBox(p, e) {   // current world box of a part: [xlo, xhi, r]
     const lo = p.lo + p.dx * e, hi = p.hi + p.dx * e;
@@ -371,7 +402,7 @@
     let moving = false;
     // explode animation
     if (st.t !== st.target) {
-      const step = reduceMotion() ? 1 : dt / 650;
+      const step = reduceMotion() ? 1 : dt / 900;
       st.t = st.t < st.target ? Math.min(st.target, st.t + step) : Math.max(st.target, st.t - step);
       $("xv-explode").value = String(Math.round(st.t * 100));
       moving = true;
@@ -390,6 +421,18 @@
   }
   function kick() { if (!raf) { lastFrame = 0; raf = requestAnimationFrame(frame); } }
 
+  // offscreen layers: soft ground shadows (drawn small, scaled up = blurred), the see-through shell, the outline
+  const layers = {};
+  function layer(name, w, h) {
+    let c = layers[name];
+    if (!c) c = layers[name] = document.createElement("canvas");
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const x = c.getContext("2d"); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h); x.globalAlpha = 1; x.globalCompositeOperation = "source-over";
+    return [c, x];
+  }
+  const rgb = (c, a) => a == null ? `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})` : `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+  function tri(ctx, q) { ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(q[2], q[3]); ctx.lineTo(q[4], q[5]); ctx.closePath(); }
+
   function render(e) {
     const dpr = Math.min(2, window.devicePixelRatio || 1), W0 = cv.clientWidth, H0 = cv.clientHeight;
     if (!W0 || !H0) return;
@@ -399,63 +442,127 @@
     const rot = rotator(st.yaw, st.pitch);
     // fit: the whole (current) rocket's box, turned, fills the canvas; zoom and focus act on top of that
     const [lo, hi, r] = sceneBox(e), cx = (lo + hi) / 2;
+    // on a squarish or tall view (a phone) the long rocket lies along the diagonal, nose up, so it is bigger
+    const roll = w / hgt < 1.3 ? Math.atan2(hgt, w) * 0.8 : 0, cr = Math.cos(roll), sr = Math.sin(roll);
     let sx0 = Infinity, sx1 = -Infinity, sz0 = Infinity, sz1 = -Infinity;
-    for (const X of [lo, hi]) for (const Y of [-r, r]) for (const Z of [-r, r]) { const q = rot(X - cx, Y, Z); sx0 = Math.min(sx0, q[0]); sx1 = Math.max(sx1, q[0]); sz0 = Math.min(sz0, q[2]); sz1 = Math.max(sz1, q[2]); }
-    const fit = Math.min(w * 0.9 / Math.max(1, sx1 - sx0), hgt * 0.8 / Math.max(1, sz1 - sz0));
+    for (const X of [lo, hi]) for (const Y of [-r, r]) for (const Z of [-r, r]) {
+      const q = rot(X - cx, Y, Z), a = q[0] * cr + q[2] * sr, b = q[0] * sr - q[2] * cr;
+      sx0 = Math.min(sx0, a); sx1 = Math.max(sx1, a); sz0 = Math.min(sz0, b); sz1 = Math.max(sz1, b);
+    }
+    const fit = Math.min(w * 0.9 / Math.max(1, sx1 - sx0), hgt * (roll ? 0.82 : 0.72) / Math.max(1, sz1 - sz0));
     const k = fit * st.zoom; st.k = k;
-    const ox = w / 2, oy = hgt / 2;
+    const ox = w / 2, oy = hgt * (roll ? 0.5 : 0.46), kc = k * cr, ks = k * sr;
     const base = {}, act = hexRgb(cssVar("--act"), [31, 63, 191]), bg = hexRgb(cssVar("--canvas"), [255, 255, 255]);
     const dark = (bg[0] + bg[1] + bg[2]) / 3 < 110;
     for (const key of Object.keys(COLORS)) base[key] = hexRgb(cssVar("--xv-" + key), hexRgb(COLORS[key]));
-    const L0 = [-0.45, -0.7, 0.55], Ll = Math.hypot(...L0), L = L0.map(v => v / Ll), H = [L[0], L[1] - 1, L[2]], Hl = Math.hypot(...H), Hn = H.map(v => v / Hl);
+    const proj = (X, Y, Z) => { const pr = rot(X - st.fx, Y - st.fy, Z - st.fz); return [ox + kc * pr[0] + ks * pr[2], oy + ks * pr[0] - kc * pr[2], pr[1]]; };
+
+    // the floor: each part's soft shadow straight below it
+    if (st.pitch > 0.04) {
+      const s = 10, [sc, sx] = layer("shadow", Math.ceil(w / s), Math.ceil(hgt / s)), floor = -(M.maxR * 1.5 + 2);
+      sx.lineCap = "round"; sx.strokeStyle = dark ? "rgba(0,0,12,0.55)" : "rgba(14,28,71,0.17)";
+      for (const p of M.parts) {
+        if (!p.pieces.length) continue;
+        for (const pc of p.pieces) {
+          const off = offsetOf(p, pc, e), rr = pc.dir ? Math.max(2, p.rmax * 0.25) : pc.rmax;
+          const a0 = proj(pc.lo + off[0] + rr * 0.3, off[1], floor), a1 = proj(pc.hi + off[0] - rr * 0.3, off[1], floor);
+          sx.lineWidth = Math.max(1.5, 2 * rr * k * Math.max(0.35, Math.sin(st.pitch)) * 1.4 / s);
+          sx.beginPath(); sx.moveTo(a0[0] / s, a0[1] / s); sx.lineTo(a1[0] / s + 0.01, a1[1] / s); sx.stroke();
+        }
+      }
+      ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+      ctx.globalAlpha = Math.min(1, (st.pitch - 0.04) * 4); ctx.drawImage(sc, 0, 0, w, hgt); ctx.restore();
+    }
+
+    // lights, in view space (x right, y away from the viewer, z up): a key light high on the left, a weak fill
+    // from the lower right, sky/floor ambient and a little rim light so edges separate from the backdrop
+    const nrm = (a) => { const l = Math.hypot(...a); return a.map(v => v / l); };
+    const L = nrm([-0.5, -0.65, 0.6]), F = nrm([0.7, -0.35, -0.3]), Hn = nrm([L[0], L[1] - 1, L[2]]);
     const selP = sel >= 0 ? M.parts[sel] : null;
     const inside = selP && !OUTSIDE.has(selP.c.type) && !STAGE.has(selP.c.type) && !/Shoulder$/.test(selP.c.type);
-    const xray = inside && e < 0.6 ? 0.22 + 0.78 * (e / 0.6) : 1;
+    const xray = inside && e < 0.6 ? 0.2 + 0.8 * (e / 0.6) : 1;
     const list = [];
     let sb = null;   // selected part's screen box
     for (const pc of M.pieces) {
-      const p = pc.part, off = offsetOf(p, pc, e), v = pc.v, n = pc.n;
-      const isSel = p === selP;
+      const p = pc.part, off = offsetOf(p, pc, e), v = pc.v, n = pc.n, isSel = p === selP;
+      const c0 = base[p.color] || [200, 200, 200], mat = MAT[p.color] || [0.2, 10];
+      const col0 = isSel ? c0.map((x, i) => x * 0.84 + act[i] * 0.16) : c0;
+      const specC = mat[2] ? col0.map(x => (x + 255) / 2) : [255, 255, 255];
       for (let i = 0; i < pc.count; i++) {
         const nr = rot(n[i * 3], n[i * 3 + 1], n[i * 3 + 2]);
         if (nr[1] > 0.05) continue;
         const q = new Array(6); let d = 0;
         for (let j = 0; j < 3; j++) {
           const o = i * 9 + j * 3, pr = rot(v[o] + off[0] - st.fx, v[o + 1] + off[1] - st.fy, v[o + 2] + off[2] - st.fz);
-          q[j * 2] = ox + k * pr[0]; q[j * 2 + 1] = oy - k * pr[2]; d += pr[1];
+          q[j * 2] = ox + kc * pr[0] + ks * pr[2]; q[j * 2 + 1] = oy + ks * pr[0] - kc * pr[2]; d += pr[1];
           if (isSel) { if (!sb) sb = [q[j * 2], q[j * 2 + 1], q[j * 2], q[j * 2 + 1]]; sb[0] = Math.min(sb[0], q[j * 2]); sb[1] = Math.min(sb[1], q[j * 2 + 1]); sb[2] = Math.max(sb[2], q[j * 2]); sb[3] = Math.max(sb[3], q[j * 2 + 1]); }
         }
-        const diff = Math.max(0, nr[0] * L[0] + nr[1] * L[1] + nr[2] * L[2]);
-        const spec = Math.pow(Math.max(0, nr[0] * Hn[0] + nr[1] * Hn[1] + nr[2] * Hn[2]), 28);
-        list.push({ q, d: d / 3, p, s: 0.36 + 0.64 * diff, spec });
+        const nl = nr[0] * L[0] + nr[1] * L[1] + nr[2] * L[2];
+        const diff = Math.max(0, (nl + 0.2) / 1.2), fill = Math.max(0, nr[0] * F[0] + nr[1] * F[1] + nr[2] * F[2]);
+        const amb = 0.3 + 0.1 * nr[2], rim = Math.pow(1 - Math.min(1, -nr[1]), 3) * (dark ? 0.22 : 0.12);
+        const spec = mat[0] * Math.pow(Math.max(0, nr[0] * Hn[0] + nr[1] * Hn[1] + nr[2] * Hn[2]), mat[1]);
+        const lt = (amb + 0.72 * diff + 0.16 * fill) * pc.tone[i], c = new Array(3);
+        for (let m = 0; m < 3; m++) c[m] = Math.min(255, col0[m] * lt + specC[m] * spec + 255 * rim);
+        list.push({ q, d: d / 3 + (pc.tone[i] < 0.7 ? pc.rmax : 0), p, col: rgb(c) });   // a tube's inside wall sorts behind
       }
     }
     list.sort((a, b) => b.d - a.d);
+    const seam = 0.45 * dpr + 0.2;
+    const paint = (x, t) => { tri(x, t.q); x.fillStyle = t.col; x.fill(); x.strokeStyle = t.col; x.lineWidth = seam; x.stroke(); };
     ctx.lineJoin = "round";
-    for (const t of list) {
-      const p = t.p, isSel = p === selP;
-      let c = base[p.color] || [200, 200, 200];
-      if (isSel) c = c.map((v, i) => v * 0.35 + act[i] * 0.65);
-      const shade = c.map(v => Math.min(255, Math.round(v * t.s + 255 * t.spec * 0.35)));
-      const col = `rgb(${shade[0]},${shade[1]},${shade[2]})`;
-      ctx.globalAlpha = isSel ? 1 : xray;
-      ctx.beginPath(); ctx.moveTo(t.q[0], t.q[1]); ctx.lineTo(t.q[2], t.q[3]); ctx.lineTo(t.q[4], t.q[5]); ctx.closePath();
-      ctx.fillStyle = col; ctx.fill();
-      if (xray === 1) { ctx.strokeStyle = col; ctx.lineWidth = 0.6; ctx.stroke(); }
-    }
-    ctx.globalAlpha = 1;
+    if (xray < 1) {
+      // assembled with an inside part chosen: the rest goes see-through as one sheet (no doubled seams)
+      const [gc, gx] = layer("ghost", w, hgt); gx.lineJoin = "round";
+      for (const t of list) if (t.p !== selP) paint(gx, t);
+      ctx.globalAlpha = xray; ctx.drawImage(gc, 0, 0); ctx.globalAlpha = 1;
+      for (const t of list) if (t.p === selP) paint(ctx, t);
+    } else for (const t of list) paint(ctx, t);
     hits = list;
-    // the selected part's name, above it
+
     if (selP && sb) {
-      const fs = Math.round(13 * dpr), pad = 6 * dpr, text = labelOf(selP);
+      // outline round the chosen part, drawn over everything so it shows even where other parts hide it
+      const [mc, mx] = layer("mask", w, hgt);
+      mx.fillStyle = mx.strokeStyle = rgb(act); mx.lineWidth = seam; mx.lineJoin = "round";
+      for (const t of list) if (t.p === selP) { tri(mx, t.q); mx.fill(); mx.stroke(); }
+      const [oc, ox2] = layer("outline", w, hgt), rr = 2 * dpr;
+      for (let a = 0; a < 8; a++) ox2.drawImage(mc, Math.round(Math.cos(a * TAU / 8) * rr), Math.round(Math.sin(a * TAU / 8) * rr));
+      ox2.globalCompositeOperation = "destination-out"; ox2.drawImage(mc, 0, 0);
+      ctx.drawImage(oc, 0, 0);
+
+      // its number and name in a tag, with a leader line down to it
+      const fs = Math.round(13 * dpr), pad = 7 * dpr, num = String(sel + 1), text = labelOf(selP);
+      ctx.font = `800 ${fs}px Archivo, "Helvetica Neue", Arial, sans-serif`;
+      const nw = ctx.measureText(num).width;
       ctx.font = `600 ${fs}px Archivo, "Helvetica Neue", Arial, sans-serif`;
-      const tw = Math.min(ctx.measureText(text).width, w - 4 * pad), bw = tw + 2 * pad, bh = fs + 2 * pad;
-      let x = Math.max(pad, Math.min(w - bw - pad, (sb[0] + sb[2]) / 2 - bw / 2)), y = sb[1] - bh - 10 * dpr;
-      if (y < pad) y = Math.min(hgt - bh - pad, sb[3] + 10 * dpr);
-      ctx.fillStyle = `rgb(${act.join(",")})`;
-      ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, bw, bh, 4 * dpr); else ctx.rect(x, y, bw, bh); ctx.fill();
-      ctx.fillStyle = cssVar("--act-fg") || (dark ? "#0b1535" : "#fff");
-      ctx.textBaseline = "middle"; ctx.fillText(text, x + pad, y + bh / 2, tw);
+      const tw = Math.min(ctx.measureText(text).width, w - 6 * pad - nw - 8 * dpr), bw = nw + tw + 3 * pad + 2 * dpr, bh = fs + 2 * pad;
+      // the tag goes where there is room: above or below the part, or (rocket on the diagonal) beside it
+      const mxc = (sb[0] + sb[2]) / 2, myc = (sb[1] + sb[3]) / 2, lift = 22 * dpr, inX = (v) => Math.max(pad, Math.min(w - bw - pad, v));
+      const spots = [
+        { x: inX(mxc - bw / 2), y: sb[1] - bh - lift, ax: null, ay: "b", tx: mxc, ty: sb[1] - 3 * dpr },
+        { x: inX(mxc - bw / 2), y: sb[3] + lift, ax: null, ay: "t", tx: mxc, ty: sb[3] + 3 * dpr },
+        { x: sb[2] + lift, y: myc - bh / 2, ax: "l", ay: "m", tx: sb[2] + 3 * dpr, ty: myc },
+        { x: sb[0] - lift - bw, y: myc - bh / 2, ax: "r", ay: "m", tx: sb[0] - 3 * dpr, ty: myc },
+      ];
+      const ok = (q) => q.x >= pad && q.x + bw <= w - pad && q.y >= pad && q.y + bh <= hgt - pad;
+      const order = roll ? [2, 3, 0, 1] : [0, 1, 2, 3];
+      const spot = spots[order.find(i => ok(spots[i]))] || { ...spots[0], y: Math.max(pad, Math.min(hgt - bh - pad, spots[0].y)) };
+      const x = spot.x, y = Math.max(pad, Math.min(hgt - bh - pad, spot.y)), mx0 = spot.tx, ty = spot.ty;
+      const ax = spot.ax === "l" ? x : spot.ax === "r" ? x + bw : Math.max(x + 6 * dpr, Math.min(x + bw - 6 * dpr, mx0));
+      const ay = spot.ay === "b" ? y + bh : spot.ay === "t" ? y : y + bh / 2;
+      const surf = hexRgb(cssVar("--surface"), dark ? [19, 32, 74] : [255, 255, 255]), fg = hexRgb(cssVar("--fg"), dark ? [233, 239, 253] : [14, 28, 71]);
+      if (Math.hypot(mx0 - ax, ty - ay) > 4 * dpr) {
+        ctx.strokeStyle = rgb(act); ctx.lineWidth = 1.5 * dpr;
+        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(mx0, ty); ctx.stroke();
+        ctx.fillStyle = rgb(act); ctx.beginPath(); ctx.arc(mx0, ty, 3 * dpr, 0, TAU); ctx.fill();
+      }
+      ctx.save();
+      ctx.shadowColor = dark ? "rgba(0,0,0,0.45)" : "rgba(14,28,71,0.18)"; ctx.shadowBlur = 10 * dpr; ctx.shadowOffsetY = 2 * dpr;
+      ctx.fillStyle = rgb(surf); ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, bw, bh, 6 * dpr); else ctx.rect(x, y, bw, bh); ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = rgb(act); ctx.lineWidth = 1.5 * dpr; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, bw, bh, 6 * dpr); else ctx.rect(x, y, bw, bh); ctx.stroke();
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = rgb(act); ctx.font = `800 ${fs}px Archivo, "Helvetica Neue", Arial, sans-serif`; ctx.fillText(num, x + pad, y + bh / 2 + 0.5);
+      ctx.fillStyle = rgb(fg); ctx.font = `600 ${fs}px Archivo, "Helvetica Neue", Arial, sans-serif`; ctx.fillText(text, x + 2 * pad + nw + 2 * dpr, y + bh / 2 + 0.5, tw);
     }
   }
   const labelOf = (p) => (p.desc && p.desc.name) || p.c.name || TYPE[p.c.type] || "Part";
@@ -480,31 +587,31 @@
   // ---------------------------------------------------------------- minimap: side silhouette, as exploded now
   const SVGNS = "http://www.w3.org/2000/svg";
   function svgEl(name, attrs, parent) { const e = document.createElementNS(SVGNS, name); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (parent) parent.append(e); return e; }
-  function outline2d(p, pc, e) {   // side outline of a piece: projected on the X-Z plane (the view from the side)
-    const v = pc.v, off = offsetOf(p, pc, e);
-    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    for (let i = 0; i < v.length; i += 3) { x0 = Math.min(x0, v[i]); x1 = Math.max(x1, v[i]); z0 = Math.min(z0, v[i + 2]); z1 = Math.max(z1, v[i + 2]); }
-    return [x0 + off[0], x1 + off[0], z0 + off[2], z1 + off[2]];
-  }
   function drawMini(e) {
     if (!mini) return;
     const Wpx = mini.clientWidth || 300, Hpx = mini.clientHeight || 60;
     mini.replaceChildren();
     const [lo, hi, r] = sceneBox(e);
-    const span = hi - lo, pad = span * 0.02;
+    const span = hi - lo, pad = span * 0.015;
     // the side view, stretched up to 2.5x across so a long thin rocket still reads on a phone
-    const vbH = Math.max(2.4 * r, (span + 2 * pad) * Hpx / Wpx / 2.5);
+    const vbH = Math.max(2.3 * r, (span + 2 * pad) * Hpx / Wpx / 2.5);
     mini.setAttribute("viewBox", `${lo - pad} ${-vbH / 2} ${span + 2 * pad} ${vbH}`);
     mini.setAttribute("preserveAspectRatio", "none");
+    svgEl("line", { x1: lo - pad, x2: hi + pad, y1: 0, y2: 0, class: "xv-mini-axis", "vector-effect": "non-scaling-stroke" }, mini);
     const g = svgEl("g", { class: "xv-mini-parts" }, mini);
     const selP = sel >= 0 ? M.parts[sel] : null;
     // draw the airframe first, the inside on top (so a click inside a tube finds the inside part)
     const rank = (p) => STAGE.has(p.c.type) ? 0 : OUTSIDE.has(p.c.type) || p.c.type === "FinTabs" ? 1 : 2;
+    const f = (x) => Math.round(x * 100) / 100;
     for (const p of [...M.parts].sort((a, b) => rank(a) - rank(b))) {
       for (const pc of p.pieces) {
-        const [x0, x1, z0, z1] = outline2d(p, pc, e);
         if (pc.dir && Math.abs(pc.dir[1]) < 0.3 && p.radial) continue;   // fins seen edge-on: skip
-        const el = svgEl("rect", { x: x0, y: -z1, width: Math.max(x1 - x0, span * 0.004), height: Math.max(z1 - z0, 0.5), class: "xv-mini-part xv-mini-" + (["shell", "out", "in"][rank(p)]) + (p === selP ? " sel" : ""), "data-i": p.i }, g);
+        const off = offsetOf(p, pc, e), { top, bot } = pc.sil, n = top.length - 1, sp = pc.hi - pc.lo;
+        const xs = (k) => f(pc.lo + off[0] + sp * k / n);
+        let d = "";
+        for (let k = 0; k <= n; k++) d += (k ? "L" : "M") + xs(k) + " " + f(-(top[k] + off[2]));
+        for (let k = n; k >= 0; k--) d += "L" + xs(k) + " " + f(-(bot[k] + off[2]));
+        const el = svgEl("path", { d: d + "Z", class: "xv-mini-part xv-mini-" + (["shell", "out", "in"][rank(p)]) + (p === selP ? " sel" : ""), "data-i": p.i }, g);
         const tt = svgEl("title", {}, el); tt.textContent = labelOf(p);
       }
     }
@@ -513,7 +620,45 @@
     if (r2.width && st.k) {
       const halfW = cv.width / 2 / st.k / Math.max(0.2, Math.abs(Math.cos(st.yaw)));
       const vx0 = Math.max(lo - pad, st.fx - halfW), vx1 = Math.min(hi + pad, st.fx + halfW);
-      if (vx1 - vx0 < span * 0.97) svgEl("rect", { x: vx0, y: -vbH / 2 + vbH * 0.04, width: vx1 - vx0, height: vbH * 0.92, class: "xv-mini-win", "vector-effect": "non-scaling-stroke" }, mini);
+      if (vx1 - vx0 < span * 0.97) svgEl("rect", { x: vx0, y: -vbH / 2 + vbH * 0.06, width: vx1 - vx0, height: vbH * 0.88, rx: 0, class: "xv-mini-win", "vector-effect": "non-scaling-stroke" }, mini);
+    }
+    drawSections(e, lo - pad, span + 2 * pad);
+  }
+  // under the strip: where each section of the rocket lies, the current one picked out
+  const secs = $("xv-secs");
+  let secKey = "";
+  function drawSections(e, x0, width) {
+    if (!secs) return;
+    // runs of neighbouring parts (as they lie now, nose to tail) that belong to the same section
+    // put together, the inside parts overlap: only the airframe pieces mark out the sections
+    const apart = e > 0.55, airframe = (p) => !p.derived && STAGE.has(p.c.type) && p.c.parent == null;
+    const groups = [], laid = M.parts.filter(p => p.pieces.length && (apart || airframe(p))).map(p => ({ p, b: partBox(p, e) })).sort((a, b) => a.b[0] - b.b[0]);
+    for (const { p, b } of laid) {
+      const name = p.sectionLabel || "Other parts", last = groups[groups.length - 1];
+      if (last && last.name === name) { last.hi = Math.max(last.hi, b[1]); last.parts.push(p); }
+      else groups.push({ name, lo: b[0], hi: b[1], parts: [p] });
+    }
+    for (let i = 1; i < groups.length; i++) groups[i].lo = Math.max(groups[i].lo, groups[i - 1].hi);
+    for (let i = 0; i < groups.length - 1; i++) groups[i].hi = Math.max(groups[i].lo, Math.min(groups[i].hi, groups[i + 1].lo));
+    const selP0 = sel >= 0 ? M.parts[sel] : null, show = true;
+    const selName = selP0 ? selP0.sectionLabel || "Other parts" : null;
+    if (!apart) for (const g of groups) if (g.name === selName) g.parts.push(selP0);
+    const selP = selP0;
+    const key = groups.map(g => g.name + Math.round((g.lo - x0) / width * 400) + "," + Math.round((g.hi - x0) / width * 400) + (g.parts.includes(selP) ? "*" : "")).join("|") + apart;
+    if (key === secKey) return;
+    secKey = key;
+    secs.replaceChildren();
+    secs.classList.toggle("off", !show);
+    const px = secs.clientWidth || 300;
+    for (const g of groups) {
+      const cur = g.parts.includes(selP), left = (g.lo - x0) / width, wid = (g.hi - g.lo) / width;
+      // a name only where it fits (the current section's always shows, kept inside the strip)
+      const need = (g.name.length * 6.2 + 14) / px, fits = wid >= need;
+      const s = h("span", "xv-sec" + (cur ? " cur" : ""), fits || cur ? g.name : "");
+      if (!fits && !cur) s.title = g.name;
+      s.style.left = ((cur ? Math.min(left, 1 - need) : left) * 100).toFixed(2) + "%";
+      s.style.width = ((cur ? Math.max(wid, need) : wid) * 100).toFixed(2) + "%";
+      secs.append(s);
     }
   }
   function miniClick(ev) {
@@ -545,7 +690,7 @@
     $("xv-prev").disabled = sel <= 0; $("xv-next").disabled = sel >= M.parts.length - 1;
     if (!p) { box.append(h("p", "note", "Choose a part: tap it, use Next, or tap the strip below.")); return; }
     const d = describe(p);
-    const head = h("div", "xv-info-head", h("p", "xv-section", d.sectionLabel || p.sectionLabel || ""), h("h3", "xv-name", d.name));
+    const head = h("div", "xv-info-head", h("p", "xv-section", h("span", "xv-num", String(sel + 1)), d.sectionLabel || p.sectionLabel || ""), h("h3", "xv-name", d.name));
     if (d.kindLabel && d.kindLabel !== d.name) head.append(h("p", "xv-kind", d.kindLabel));
     box.append(head);
     if (d.note) box.append(h("p", "xv-note note", d.note));
@@ -560,8 +705,8 @@
     const hp = d.help || {};
     if (hp.what) box.append(h("h4", "xv-h", "What it does"), h("p", "xv-what", hp.what));
     if (hp.how && hp.how.length) box.append(h("h4", "xv-h", "How to build it in"), list("ol", hp.how, "xv-how"));
-    if (hp.mistakes && hp.mistakes.length) box.append(h("h4", "xv-h", "Common mistakes"), list("ul", hp.mistakes, "xv-mistakes"));
-    if (hp.tips && hp.tips.length) box.append(h("h4", "xv-h", "Tips"), list("ul", hp.tips, "xv-tips"));
+    if (hp.mistakes && hp.mistakes.length) box.append(h("div", "xv-callout xv-callout-warn", h("h4", "xv-h", "Common mistakes"), list("ul", hp.mistakes, "xv-mistakes")));
+    if (hp.tips && hp.tips.length) box.append(h("div", "xv-callout xv-callout-tip", h("h4", "xv-h", "Tips"), list("ul", hp.tips, "xv-tips")));
     if (d.guide && d.guide.label && window.builder && window.builder.openTab) {
       const b = h("button", "btn plain xv-guide", `Open the Guide: ${d.guide.label}`); b.type = "button";
       b.addEventListener("click", () => { close(); window.builder.openTab(d.guide.tab || "guide"); });
@@ -594,7 +739,7 @@
     $("xv-empty").hidden = !empty;
     for (const id of ["xv-prev", "xv-next", "xv-explode", "xv-toggle", "xv-fit", "xv-zin", "xv-zout"]) $(id).disabled = empty;
     $("xv-title").textContent = empty ? "Exploded view" : `Exploded view: ${M.name}`;
-    if (empty) { sel = -1; $("xv-info").replaceChildren(h("p", "note", "There is nothing to show yet.")); $("xv-count").textContent = ""; mini.replaceChildren(); const c = cv.getContext("2d"); c.clearRect(0, 0, cv.width, cv.height); return; }
+    if (empty) { sel = -1; $("xv-info").replaceChildren(h("p", "note", "There is nothing to show yet.")); $("xv-count").textContent = ""; mini.replaceChildren(); if (secs) secs.replaceChildren(); secKey = ""; const c = cv.getContext("2d"); c.clearRect(0, 0, cv.width, cv.height); return; }
     let i = keepId ? M.parts.findIndex(p => p.id === keepId) : -1;
     if (i < 0) i = keep && sel >= 0 ? Math.min(sel, M.parts.length - 1) : 0;
     sel = i;
@@ -633,7 +778,7 @@
   $("xv-zin").addEventListener("click", () => zoomBy(1.4));
   $("xv-zout").addEventListener("click", () => zoomBy(1 / 1.4));
   // Fit: the whole rocket, square on; the next part picked brings the camera back to it
-  $("xv-fit").addEventListener("click", () => { st.whole = true; st.zoomT = 1; st.yaw = -0.25; st.pitch = 0.28; kick(); });
+  $("xv-fit").addEventListener("click", () => { st.whole = true; st.zoomT = 1; st.yaw = VIEW.yaw; st.pitch = VIEW.pitch; kick(); });
   if (mini) mini.addEventListener("click", miniClick);
   $("xv-empty-team").addEventListener("click", () => {
     const b = document.querySelector('[data-start="team29"]');
