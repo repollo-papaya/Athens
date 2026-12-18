@@ -650,14 +650,19 @@
     secs.replaceChildren();
     secs.classList.toggle("off", !show);
     const px = secs.clientWidth || 300;
+    const need = g => (g.name.length * 6.2 + 14) / px;
+    // the current section's name always shows (kept inside the strip), and may be wider than its section:
+    // work out its span first so a neighbour's name it would cover is left out rather than cut off
+    const curG = groups.find(g => g.parts.includes(selP));
+    let cL = 2, cR = -1;
+    if (curG) { const l = (curG.lo - x0) / width, n = need(curG); cL = Math.min(l, 1 - n); cR = cL + Math.max((curG.hi - curG.lo) / width, n); }
     for (const g of groups) {
-      const cur = g.parts.includes(selP), left = (g.lo - x0) / width, wid = (g.hi - g.lo) / width;
-      // a name only where it fits (the current section's always shows, kept inside the strip)
-      const need = (g.name.length * 6.2 + 14) / px, fits = wid >= need;
+      const cur = g === curG, left = (g.lo - x0) / width, wid = (g.hi - g.lo) / width, n = need(g);
+      const fits = wid >= n && (left + wid <= cL + 1e-6 || left >= cR - 1e-6);
       const s = h("span", "xv-sec" + (cur ? " cur" : ""), fits || cur ? g.name : "");
       if (!fits && !cur) s.title = g.name;
-      s.style.left = ((cur ? Math.min(left, 1 - need) : left) * 100).toFixed(2) + "%";
-      s.style.width = ((cur ? Math.max(wid, need) : wid) * 100).toFixed(2) + "%";
+      s.style.left = ((cur ? cL : left) * 100).toFixed(2) + "%";
+      s.style.width = ((cur ? cR - cL : wid) * 100).toFixed(2) + "%";
       secs.append(s);
     }
   }
