@@ -592,6 +592,63 @@
     .screen-only { display: none; }
     #fieldcard .note, .fc-legend, .fc-meta { color: #222; max-width: none; }
   }
+
+  /* Exploded view (explode.js): a full-window dialog over the Build tab. */
+  html.xv-lock { overflow: hidden; }
+  .xv-open { min-height: 2.25rem; padding: 0.4rem 0.8rem; font-size: 0.875rem; }
+  dialog.xv { width: min(76rem, calc(100vw - 32px)); height: min(52rem, calc(100dvh - 32px)); max-width: none; max-height: none; margin: auto; padding: 0;
+    border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); overflow: hidden; }
+  dialog.xv::backdrop { background: rgba(9, 18, 48, 0.55); }
+  .xv-body { display: grid; height: 100%; grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem);
+    grid-template-rows: auto minmax(0, 1fr) auto auto; grid-template-areas: "head head" "stage info" "nav info" "mini info"; }
+  .xv-top { display: contents; }
+  .xv-head { grid-area: head; display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0.75rem 0.6rem 1rem; border-bottom: 1px solid var(--line); }
+  .xv-head h2 { margin: 0; font-size: 1.0625rem; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .xv-stage { grid-area: stage; position: relative; min-height: 14rem; background: var(--canvas); }
+  .xv-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  .xv-canvas:active { cursor: grabbing; }
+  .xv-zoom { position: absolute; right: 0.5rem; top: 0.5rem; display: flex; flex-direction: column; gap: 0.3rem; }
+  .xv-zoom button { min-width: 2.25rem; min-height: 2.25rem; padding: 0.25rem 0.5rem; background: var(--surface); }
+  .xv-hint { position: absolute; left: 0.75rem; bottom: 0.5rem; margin: 0; font-size: 0.75rem; color: var(--muted); pointer-events: none; }
+  .xv-empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 1rem; text-align: center; }
+  .xv-empty[hidden] { display: none; }
+  .xv-empty .box { max-width: 24rem; }
+  .xv-nav { grid-area: nav; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding: 0.6rem 0.75rem; border-top: 1px solid var(--line); }
+  .xv-count { min-width: 4.5rem; text-align: center; font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .xv-slide { display: flex; align-items: center; gap: 0.5rem; flex: 1 1 14rem; font-size: 0.8125rem; color: var(--muted); }
+  .xv-slide input { flex: 1 1 auto; min-width: 6rem; accent-color: var(--act); }
+  .xv-mini-wrap { grid-area: mini; padding: 0 0.75rem 0.75rem; }
+  .xv-mini { display: block; width: 100%; height: 3.5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); cursor: pointer; }
+  .xv-mini-part { fill: var(--soft); stroke: var(--edge); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+  .xv-mini-in { fill: var(--field); stroke: var(--muted); stroke-dasharray: 2 2; }
+  .xv-mini-part:hover { fill: var(--act-soft); }
+  .xv-mini-part.sel { fill: var(--act); stroke: var(--act); stroke-dasharray: none; }
+  .xv-mini-win { fill: none; stroke: var(--act); stroke-width: 1.5px; stroke-dasharray: 4 3; pointer-events: none; }
+  .xv-info { grid-area: info; overflow: auto; padding: 0.9rem 1rem 1.25rem; border-left: 1px solid var(--line); }
+  .xv-section { margin: 0; font-size: 0.75rem; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+  .xv-name { margin: 0.15rem 0 0; font-size: 1.25rem; line-height: 1.25; }
+  .xv-kind { margin: 0.15rem 0 0; font-size: 0.875rem; color: var(--muted); }
+  .xv-note { margin: 0.6rem 0 0; }
+  .xv-h { margin: 1rem 0 0.35rem; font-size: 0.875rem; font-weight: 700; }
+  .xv-meas { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem 0.75rem; }
+  .xv-meas div { min-width: 0; }
+  .xv-meas dt { font-size: 0.75rem; color: var(--muted); }
+  .xv-meas dd { margin: 0; font-size: 0.9375rem; font-weight: 600; overflow-wrap: anywhere; }
+  .xv-info p, .xv-info li { font-size: 0.9rem; line-height: 1.5; }
+  .xv-info ol, .xv-info ul { margin: 0; padding-left: 1.25rem; }
+  .xv-info li + li { margin-top: 0.25rem; }
+  .xv-guide { margin-top: 1rem; }
+  .xv-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (max-width: 52rem) {
+    dialog.xv { width: 100vw; height: 100dvh; border: 0; border-radius: 0; }
+    .xv-body { display: flex; flex-direction: column; overflow: auto; }
+    /* the title and the 3D view stay on screen while the rest scrolls under them */
+    .xv-top { display: block; position: sticky; top: 0; z-index: 2; background: var(--surface); border-bottom: 1px solid var(--line); }
+    .xv-stage { height: 42dvh; min-height: 14rem; }
+    .xv-info { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+    .xv-nav { padding-inline: 0.75rem; }
+    .xv-slide { flex-basis: 100%; }
+  }
 </style>
 </head>
 <body>
@@ -658,6 +715,7 @@
         </div>
         <label class="check"><input type="checkbox" id="show-cgcp" checked> CG and CP</label>
         <label class="check" title="Draw the rocket upright, nose at the top"><input type="checkbox" id="stand"> Stand up</label>
+        <button type="button" class="btn plain xv-open" id="xv-open" aria-haspopup="dialog">Exploded view</button>
         <span class="state" id="state">Estimate</span>
       </div>
       <div class="canvas" id="canvas">
@@ -935,6 +993,45 @@
   </section>
 </main>
 
+<dialog class="xv" id="xv" aria-labelledby="xv-title">
+  <div class="xv-body">
+    <div class="xv-top">
+    <div class="xv-head">
+      <h2 id="xv-title">Exploded view</h2>
+      <button type="button" class="btn plain" id="xv-close">Close</button>
+    </div>
+    <div class="xv-stage">
+      <canvas class="xv-canvas" id="xv-canvas" role="img" aria-label="3D exploded view of the rocket"></canvas>
+      <div class="xv-zoom">
+        <button type="button" class="btn plain" id="xv-zin" aria-label="Zoom in">+</button>
+        <button type="button" class="btn plain" id="xv-zout" aria-label="Zoom out">&minus;</button>
+        <button type="button" class="btn plain" id="xv-fit" aria-label="Show the whole rocket">Fit</button>
+      </div>
+      <p class="xv-hint">Drag to turn. Scroll or pinch to zoom. Tap a part.</p>
+      <div class="xv-empty" id="xv-empty" hidden>
+        <div class="box">
+          <strong>No rocket yet</strong>
+          <p class="note">Add parts on the Build tab and they show up here, pulled apart in the order you build them.</p>
+          <button type="button" class="btn primary" id="xv-empty-team">Start from the team rocket</button>
+        </div>
+      </div>
+    </div>
+    </div>
+    <div class="xv-nav">
+      <button type="button" class="btn plain" id="xv-prev">Previous</button>
+      <span class="xv-count" id="xv-count"></span>
+      <button type="button" class="btn plain" id="xv-next">Next</button>
+      <label class="xv-slide">Together <input type="range" id="xv-explode" min="0" max="100" value="0" aria-label="How far apart the parts are"> Apart</label>
+      <button type="button" class="btn plain" id="xv-toggle" aria-pressed="false">Pull apart</button>
+    </div>
+    <div class="xv-mini-wrap">
+      <svg class="xv-mini" id="xv-mini" role="group" aria-label="Whole rocket: tap a part to go to it"></svg>
+    </div>
+    <section class="xv-info" id="xv-info" aria-label="Selected part"></section>
+    <p class="xv-sr" id="xv-status" role="status" aria-live="polite"></p>
+  </div>
+</dialog>
+
 <div class="dock" role="region" aria-label="Design status">
   <div class="wrap">
     <dl>
@@ -954,6 +1051,8 @@
 <script src="print3d-slice.js"></script>
 <script src="print3d-chat.js"></script>
 <script src="print3d.js"></script>
+<script src="explode-info.js"></script>
+<script src="explode.js"></script>
 <script src="guide.js"></script>
 <script src="data.js"></script>
 <script type="module" src="build-cloud.js"></script>
