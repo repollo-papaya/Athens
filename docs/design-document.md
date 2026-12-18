@@ -494,6 +494,52 @@ paper is always light. Pages work on phones down to 320 px wide, with all seven 
 line, and on most phones the key numbers and buttons of Build, Fly and Auto design sit above the
 status bar. Tabs move with the arrow keys, and motion follows the reduced-motion setting.
 
+### Exploded view: what each part is and how to build it
+
+The exploded 3D view of the Build-tab rocket pulls the parts apart along the axis so you
+can step through them with Previous and Next, see where you are on a minimap, and read
+about the selected part. The information comes from `app/explode-info.js`
+(`window.ExplodeInfo`), which has no dependencies and works from the Build tab's analysed
+rocket (`builder.wood.view()`) or any saved or exported design.
+
+**Order.** Every physical piece is listed nose to tail, grouped into sections. Sections are
+sorted by where they start, except that a part inside a tube never comes before that tube,
+and launch hardware (which runs along the outside) is always last. Inside a section parts
+go front to back. The sections, as they apply to the rocket:
+
+| Section | What goes in it |
+|---|---|
+| Nose cone | The nose, its shoulder, nose weight, a printed nose's weight-bay cap |
+| Upper body | Body tubes in front of the booster, transitions and their shoulders |
+| Payload bay | Eggs, egg protectors, the altimeter, unnamed weights and small inner tubes in the upper body |
+| Coupler and altimeter bay | Couplers and what is inside them (bulkheads, altimeter) |
+| Booster tube | The tube with the motor mount (or fins); called "Body tube" on a one-tube rocket |
+| Recovery | Parachutes, streamers, shock cord, wadding, swivels and quick links |
+| Motor mount | Motor mount tube, centering rings, engine block, the motor |
+| Fin can | Fin sets and their through-the-wall tabs |
+| Tail cone | A nose cone turned round, or a transition behind the booster |
+| Launch hardware | Rail buttons and launch lugs |
+
+Some pieces are part of another part in the data but are separate to build: the nose
+cone's shoulder, transition shoulders, fin tabs, a printed nose's weight-bay cap, and the
+motor. They appear as their own entries, marked as derived and linked to the part they
+belong to, with a note saying so. Weights are sorted by name (egg, protector, altimeter,
+ballast, wadding); an unnamed weight asks to be renamed on the Build tab.
+
+**The panel for a part** shows its name and kind, its section, and:
+
+- Measurements in the units chosen on the Build tab: length, outside and inside diameter,
+  wall, position from the nose tip and from the back of its tube (as the Guide measures),
+  weight (weighed or estimated) and material; for fins also count, spacing, root, tip,
+  sweep, height, thickness and tab size; for rings and bulkheads diameters and thickness;
+  for parachutes canopy, lines and drag; for the motor impulse, delay and loaded weight.
+  Unknown values are left out, never shown as blanks.
+- Help for a high-school builder: what the part does (one or two sentences), how to build
+  or fit it (three to six steps), common mistakes (up to three) and tips, consistent with
+  the Guide tab and the ARC 2027 rules.
+- The matching Guide step ("Build the motor mount", "Glue on the fins", "Recovery" and so
+  on), so the build guide is one tap away.
+
 ## Security and cost controls
 
 - Firestore security rules: signed-in, allowlisted users may create jobs and read their
