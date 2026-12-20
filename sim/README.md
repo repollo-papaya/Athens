@@ -163,6 +163,28 @@ mass near the fins, 0–80 g), `fin_stock` (1/16, 3/32 or 1/8 in balsa, 1/16 or 
 `imperfect` (the real-world check below) and `gust_mph` (else the launch conditions' `gust_mph`).
 Checked in `sim/worker.py` (`auto_options`); defaults in `autodesign.DEFAULT_OPTIONS`.
 
+## Launch rod angle (`sim/rodangle.py`)
+
+A rocket leaving the rod turns into the wind, then drifts back downwind under its parachute. Leaning the rod
+into the wind moves the flight upwind so the parachute drifts back toward the pad; the cost is height.
+
+For every Fly-tab simulation the worker flies the rocket at each whole degree from 0 to 15° into the wind
+(about 0.3 s a flight) and picks the angle that lands closest to the pad while losing no more than 30 ft of
+apogee against a vertical rod (about 25 g of nose weight to get back). Below 2 mph it stays vertical. The
+main prediction, the real-world flights and the nose-weight suggestions are all flown at that angle. The
+Fly tab's "Launch rod angle" field (sent as `rod_angle_deg` in the part list) sets the angle instead.
+
+Measured with a typical ARC rocket at 10 mph:
+
+| Rod | Apogee | Duration | Lands |
+|---|---|---|---|
+| vertical | 742 ft | 38.4 s | 377 ft downwind |
+| 5° into the wind | 728 ft | 37.8 s | 272 ft |
+| 10° into the wind | 695 ft | 36.2 s | 104 ft |
+
+Simulations report `landing_downwind_ft` (+ downwind, - upwind) and `landing_crosswind_ft`. In the
+real-world flights, the pad's random 1° tilt is added to the rod's set lean as a vector.
+
 ## Real-world imperfections (`sim/dispersion.py`)
 
 One OpenRocket flight is the rocket exactly as drawn in a steady wind, so it comes out too perfect.

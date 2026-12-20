@@ -964,7 +964,7 @@
     $("results-card").hidden = !f;
     if (f) {
       const p = f.predicted, w = f.conditions, t = f.target_apogee_ft, err = p.apogee_ft - t;
-      $("results-head").textContent = `At ${alt(w.elevation_ft)} elevation, ${fmt(w.wind_mph)} mph wind, ${fmt(w.humidity_pct, 0)}% humidity, ${fmt(w.temperature_f, 0)} °F. Calibrated with your flights.`;
+      $("results-head").textContent = `At ${alt(w.elevation_ft)} elevation, ${fmt(w.wind_mph)} mph wind, ${fmt(w.humidity_pct, 0)}% humidity, ${fmt(w.temperature_f, 0)} °F. Calibrated with your flights.` + (f.launch_plan ? ` Rod: ${f.launch_plan.rod_angle_deg > 0 ? `${fmt(f.launch_plan.rod_angle_deg, 0)}° into the wind` : "vertical"}.` : "");
       const cell = (k, v, sm, cls) => { const dd = h("dd", "", v); if (sm) dd.append(h("small", "", sm)); return h("div", cls || "", h("dt", "", k), dd); };
       $("results").replaceChildren(
         cell("Apogee", alt(p.apogee_ft), `${err >= 0 ? "+" : ""}${alt(err)} from ${alt(t)}`, Math.abs(err) <= 25 ? "good" : "off"),
@@ -974,6 +974,8 @@
         cell("Peak acceleration", fmt(p.max_acceleration_g, 1) + " g"),
         cell("Descent", speed(p.descent_rate_fps)));
     }
+    // Launch setup: how far to lean the rod into the wind (sim/rodangle.py on the worker). The prediction above is at that angle.
+    $("results-rod").replaceChildren(...(f && f.launch_plan ? [launchSetup(f.launch_plan, f.predicted)] : []));
     // Real world: the same rocket flown many times with imperfections (motor, delay, drag, parachute, weight, wind error,
     // gusts, thermals, rail tilt, fin misalignment), from sim/dispersion.py on the worker.
     const rw = f && f.real_world, box = $("results-rw");
@@ -995,6 +997,38 @@
         h("div", "rw-legend", "Green: target ± 25 ft. Blue: 8 of 10 flights. Line: average.")),
         h("p", "note", "Each flight draws its own motor impulse (±3 %), ejection delay (±0.5 s), drag (±5 %), parachute opening (±8 %), built weight (±1.5 %), wind forecast error, gusts, thermals, rail tilt and fin misalignment."));
     }
+  }
+  // "lands 186 ft downwind" / "10 ft upwind"
+  const lands = (dw) => dw == null ? "" : Math.abs(dw) < 15 ? "right by the pad" : `${alt(Math.abs(dw))} ${dw < 0 ? "upwind" : "downwind"}`;
+  function rodSetting(a) { return a > 0 ? `Tilt the launch rod ${fmt(a, 0)}° into the wind` : "Keep the launch rod vertical"; }
+  function launchSetup(lp, p) {
+    const a = lp.rod_angle_deg, v = lp.vertical, b = lp.best, box = h("div", "rod");
+    box.append(h("span", "set", `${rodSetting(a)}.`));
+    const why = {
+      "height limit": `It lands about ${lands(p.landing_downwind_ft)} instead of ${lands(v.downwind_ft)} with a vertical rod. More tilt would land closer, but would cost more than ${fmt(lp.max_loss_ft, 0)} ft of height.`,
+      "closest landing": `This lands closest to the pad: about ${lands(p.landing_downwind_ft)}, instead of ${lands(v.downwind_ft)} with a vertical rod.`,
+      "tilt limit": `That's the most tilt we suggest (${fmt(lp.max_deg, 0)}°). It still lands about ${lands(p.landing_downwind_ft)} (vertical: ${lands(v.downwind_ft)}).`,
+      "vertical is closest": `Tilting wouldn't bring it closer: it lands about ${lands(p.landing_downwind_ft)}.`,
+      "calm": `The wind is light (${fmt(lp.wind_mph, 0)} mph): it lands about ${lands(p.landing_downwind_ft)}.`,
+      "your choice": `Your setting: it lands about ${lands(p.landing_downwind_ft)} (vertical: ${lands(v.downwind_ft)}). Best for this wind: ${b.angle_deg ? `${b.angle_deg}°, landing ${lands(b.downwind_ft)}` : "vertical"}.`,
+    }[lp.why] || "";
+    box.append(a > 0 ? `Lean the top of the rod toward the side the wind is blowing from. ${why}` : why);
+    if (a > 0) box.append(` Apogee and duration above are for this angle: a vertical rod would give ${alt(v.apogee_ft)} and ${fmt(v.duration_s, 1)} s. The nose-weight suggestions already allow for it.`);
+    box.append(" If the wind changes at the field, simulate again with the new speed.");
+    if (lp.sweep.length > 1) {
+      const want = new Set([0, 3, 6, 9, 12, 15, Math.round(a), b.angle_deg]);
+      const rows = lp.sweep.filter(r => want.has(r.angle_deg)).sort((x, y) => x.angle_deg - y.angle_deg);
+      const tb = h("tbody");
+      for (let r of rows) {
+        if (r.angle_deg === Math.round(a)) r = { ...r, apogee_ft: p.apogee_ft, duration_s: p.duration_s, downwind_ft: p.landing_downwind_ft ?? r.downwind_ft };   // match the prediction above
+        const tr = h("tr", r.angle_deg === Math.round(a) ? "pick" : "");
+        tr.append(h("td", "", r.angle_deg ? `${r.angle_deg}°` : "Vertical"), h("td", "", alt(r.apogee_ft)), h("td", "", `${Number(r.duration_s).toFixed(1)} s`), h("td", "", lands(r.downwind_ft)));
+        tb.append(tr);
+      }
+      const hd = h("tr"); ["Rod", "Apogee", "Duration", "Lands"].forEach(t => hd.append(h("th", "", t)));
+      box.append(h("table", "", h("thead", "", hd), tb));
+    }
+    return box;
   }
   function renderDock(r) {
     const s = S(), set = (id, t, cls) => { const e = $(id); e.textContent = t; e.className = cls || ""; };

@@ -27,6 +27,7 @@ import os
 import sys
 import time
 import traceback
+from dataclasses import replace
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -601,14 +602,29 @@ def run_spec(orl, job: dict, calibration) -> dict:
     if liftoff is not None and not 100 <= float(liftoff) <= 1000:
         raise ValueError("measured liftoff mass must be 100-1000 g")
 
-    def simulate(extra=None):
+    rod = spec.get("rod_angle_deg")     # degrees into the wind; None: the best angle for the wind (sim/rodangle.py)
+    if rod is not None and not (isinstance(rod, (int, float)) and 0 <= rod <= 20):
+        raise ValueError("launch rod angle must be 0-20 degrees")
+
+    def simulate(extra=None, angle=None, keep=None):
         doc = orl.load_doc(str(TEMPLATE))
         build_rocket(doc.getRocket(), spec)
         set_motor(doc.getRocket(), motor, delay)
-        return run_with(orl, TEMPLATE, launch, calibration=calibration_for(calibration, TEMPLATE.name),
+        return run_with(orl, TEMPLATE, replace(launch, rail_angle_deg=launch.rail_angle_deg if angle is None else angle),
+                        calibration=calibration_for(calibration, TEMPLATE.name),
                         target_apogee_ft=float(job.get("target_apogee_ft", 800)), doc=doc, listeners=listeners,
                         liftoff_mass_g=(float(liftoff) + (extra or 0)) if liftoff is not None else None,
-                        extra_mass_g=None if liftoff is not None else extra, keep_doc=extra is None)
+                        extra_mass_g=None if liftoff is not None else extra, keep_doc=extra is None if keep is None else keep)
+
+    # Launch rod angle: fly every whole degree into the wind, pick (or use the team's) angle, then fly everything at it.
+    from rodangle import choose, plan, row, sweep
+    rows = sweep(lambda a: simulate(angle=a, keep=False)["predicted"], launch.wind_mph)
+    angle = float(rod) if rod is not None else float(choose(rows)["angle_deg"])
+    launch = replace(launch, rail_angle_deg=angle)
+    if rod is not None and round(angle) not in [r["angle_deg"] for r in rows]:     # a set angle past the sweep, or a calm day
+        rows.append(row(round(angle), simulate(angle=round(angle), keep=False)["predicted"]))
+    launch_plan = plan(rows, launch.wind_mph, angle, auto=rod is None)
+    launch_plan["rail_ft"] = launch.rail_length_ft
 
     result = simulate()
     p = result["predicted"]
@@ -632,7 +648,7 @@ def run_spec(orl, job: dict, calibration) -> dict:
               "target_apogee_ft": result["target_apogee_ft"],
               "sensitivity": {"apogee_ft_per_10g": round(r10["apogee_ft"] - p["apogee_ft"], 2),
                               "duration_s_per_10g": round(r10["duration_s"] - p["duration_s"], 3)},
-              **({"real_world": real_world} if real_world else {})}
+              "launch_plan": launch_plan, **({"real_world": real_world} if real_world else {})}
     design = export(orl, result.pop("_doc"), flight=flight, source="built in the app")
     return {
         "sim_version": result["sim_version"], "calibration_id": result["calibration_id"],
@@ -644,6 +660,7 @@ def run_spec(orl, job: dict, calibration) -> dict:
         "stability_off_rail_cal": p["stability_off_rail_cal"], "min_stability_cal": p["min_stability_cal"],
         "descent_rate_fps": p["descent_rate_fps"], "landing_distance_ft": p["landing_distance_ft"],
         "target_apogee_ft": result["target_apogee_ft"], "score": result["score"], "warnings": result["warnings"],
+        "rod_angle_deg": angle, "landing_downwind_ft": p.get("landing_downwind_ft"),
         **({"real_world": real_world} if real_world else {}),
         "design_json": json.dumps(design),
     }

@@ -15,6 +15,7 @@ Units in and out are the app's (ft, mph, %, °F, s).
 from __future__ import annotations
 
 import argparse
+import math
 import json
 import os
 import sys
@@ -117,7 +118,12 @@ def run_with(orl, ork: Path, launch, *, motor=None, manufacturer=None, delay_s=N
     orl.run_simulation(sim, listeners=listeners or None, randomize_seed=False)
     s = orl.get_summary(sim, branch_number=branch)
     T = orlab.FlightDataType
-    series = orl.get_timeseries(sim, [T.TYPE_MASS, T.TYPE_CG_LOCATION], branch_number=branch)
+    series = orl.get_timeseries(sim, [T.TYPE_MASS, T.TYPE_CG_LOCATION, T.TYPE_POSITION_X, T.TYPE_POSITION_Y], branch_number=branch)
+    # Where it lands, along the wind (+ downwind) and across it (+ to the right looking downwind).
+    east, north = float(series[T.TYPE_POSITION_X][-1]), float(series[T.TYPE_POSITION_Y][-1])
+    to = math.radians(launch.wind_from_deg + 180)       # the direction the wind blows toward
+    downwind = east * math.sin(to) + north * math.cos(to)
+    crosswind = east * math.cos(to) - north * math.sin(to)
     rocket = describe_rocket(orl, doc, sim)
 
     liftoff = {
@@ -147,6 +153,8 @@ def run_with(orl, ork: Path, launch, *, motor=None, manufacturer=None, delay_s=N
             "descent_rate_fps": round(s.descent_rate * FT_PER_M, 1),
             "ground_hit_velocity_fps": round(s.ground_hit_velocity * FT_PER_M, 1),
             "landing_distance_ft": round(s.landing_distance * FT_PER_M, 1),
+            "landing_downwind_ft": round(downwind * FT_PER_M, 1),
+            "landing_crosswind_ft": round(crosswind * FT_PER_M, 1),
         },
         "score": arc_score(apogee_ft, s.flight_time, target_apogee_ft),
         "target_apogee_ft": target_apogee_ft,

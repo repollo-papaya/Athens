@@ -43,6 +43,14 @@ async function loadConditions() {
   sel.append(std);
 }
 
+// Launch rod angle (Fly tab): "" lets the worker find the best angle for the wind (sim/rodangle.py). Kept on this computer.
+try { $("rod").value = localStorage.getItem("athens-rod") ?? ""; } catch {}
+$("rod").addEventListener("change", () => { try { localStorage.setItem("athens-rod", $("rod").value); } catch {} });
+function withRod(spec) {
+  const v = $("rod").value;
+  return v === "" ? spec : JSON.stringify({ ...JSON.parse(spec), rod_angle_deg: Number(v) });
+}
+
 async function simulate() {
   if (!user) { window.athensAuth?.open("signin"); return; }
   const ready = B().canSimulate();
@@ -56,14 +64,14 @@ async function simulate() {
   try {
     const ref = await addDoc(collection(db, "sim_jobs"), {
       schema_version: 1, uid: user.uid, created_at: serverTimestamp(), status: "pending", rocket: "ederance",
-      weather: w, target_apogee_ft: 800, spec_json: sig, ...(id ? { conditions_id: id } : {}),
+      weather: w, target_apogee_ft: 800, spec_json: withRod(sig), ...(id ? { conditions_id: id } : {}),
     });
     setStatus("", "Queued", "");
     waitTimer = setTimeout(() => $("run-note").textContent = "Still waiting: the simulation computer (the worker) seems to be off. Ask whoever runs it to start it (python sim/worker.py); this request stays in the queue and runs as soon as it's on.", 20000);
     stopWatching = onSnapshot(ref, (snap) => {
       const job = snap.data(); if (!job) return;
       if (job.status !== "pending") clearTimeout(waitTimer);
-      if (job.status === "running") setStatus("running", "Running", "OpenRocket is flying your rocket, then 20 more times with real-world imperfections (about 15 s)…");
+      if (job.status === "running") setStatus("running", "Running", "OpenRocket is finding the best launch rod angle for the wind, then flying your rocket 20 more times with real-world imperfections (about 20 s)…");
       if (job.status === "failed") { setStatus("failed", "Failed", job.error || "No reason given."); B().setCloudReady(true); }
       if (job.status === "done") {
         B().setCloudReady(true);

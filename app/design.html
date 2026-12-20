@@ -249,11 +249,11 @@
   #pane-fly .fly-go .note { flex: 1 1 18rem; }
   #pane-fly .fly-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 1rem; }
   #pane-fly .results div { padding: 0.5rem 0.75rem 0.55rem; }
-  @media (min-width: 62rem) { #pane-fly .fly-set { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, 0.55fr) minmax(0, 0.85fr); } }
+  @media (min-width: 62rem) { #pane-fly .fly-set { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.15fr) minmax(0, 0.55fr) minmax(0, 0.8fr) minmax(0, 0.95fr); } }
   @media (max-width: 40rem) {
     #pane-fly > .panel-pad { padding: 0.85rem 1rem 1rem; gap: 0.6rem; }
     #pane-fly .fly-set { gap: 0.6rem 0.75rem; }
-    #pane-fly :is(.fly-cond, .fly-motor) { grid-column: 1 / -1; }
+    #pane-fly :is(.fly-cond, .fly-motor, .fly-rod) { grid-column: 1 / -1; }
     #pane-fly .fly-long { display: none; } #pane-fly .fly-short { display: inline; }
     #pane-fly .fly-go .note { flex-basis: 100%; }
   }
@@ -317,6 +317,14 @@
   .rw-bar .goal { position: absolute; top: -0.15rem; bottom: -0.15rem; border: 2px solid var(--ok-fg); border-radius: 3px; z-index: 1; }
   .rw-bar .tick { position: absolute; top: -0.3rem; bottom: -0.3rem; width: 3px; margin-left: -1px; background: var(--fg); z-index: 2; }
   .rw-scale { display: flex; justify-content: space-between; max-width: 26rem; font-size: 0.75rem; color: var(--muted); margin-top: 0.25rem; white-space: nowrap; }
+  .rod { font-size: 0.875rem; line-height: 1.45; margin: 0.9rem 0 0.2rem; padding: 0.7rem 0.85rem; border-radius: 8px; background: var(--field); }
+  .rod strong { font-weight: 600; }
+  .rod .set { display: block; font-size: 1rem; font-weight: 600; margin-bottom: 0.2rem; }
+  .rod table { width: auto; border-collapse: collapse; margin-top: 0.5rem; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+  .rod th, .rod td { padding: 0.15rem 0.9rem 0.15rem 0; text-align: right; white-space: nowrap; }
+  .rod th:first-child, .rod td:first-child { text-align: left; }
+  .rod th { font-weight: 500; color: var(--muted); }
+  .rod tr.pick td { font-weight: 600; }
   .rw-legend { font-size: 0.75rem; color: var(--muted); margin: 0.1rem 0 0.4rem; }
   .stack-svg { width: 100%; max-width: 600px; height: auto; display: block; }
   .stack-svg .st-plain { fill: var(--surface, #fff); stroke: var(--muted); stroke-width: 1.2; }
@@ -703,6 +711,8 @@
         <label class="fld">Ejection delay<span class="box"><select id="delay"></select></span></label>
         <label class="fld"><span><span class="fly-long">Measured l</span><span class="fly-short">L</span>iftoff weight</span><span class="box"><input id="liftoff" type="number" step="any" inputmode="decimal" placeholder="optional"><span>g</span></span>
           <span class="hint">Leave empty to use the parts' weights.</span></label>
+        <label class="fld fly-rod">Launch rod angle<span class="box"><select id="rod"><option value="">Best for the wind</option><option value="0">Vertical</option><option value="1">1° into the wind</option><option value="2">2° into the wind</option><option value="3">3° into the wind</option><option value="4">4° into the wind</option><option value="5">5° into the wind</option><option value="6">6° into the wind</option><option value="7">7° into the wind</option><option value="8">8° into the wind</option><option value="9">9° into the wind</option><option value="10">10° into the wind</option><option value="11">11° into the wind</option><option value="12">12° into the wind</option><option value="13">13° into the wind</option><option value="14">14° into the wind</option><option value="15">15° into the wind</option><option value="20">20° into the wind</option></select></span>
+          <span class="hint">Leaning into the wind lands closer to the pad.</span></label>
       </div>
       <div class="fly-go">
         <div class="actions">
@@ -720,6 +730,7 @@
         <p class="note" id="results-head"></p>
       </div>
       <dl class="results" id="results"></dl>
+      <div id="results-rod"></div>
       <div id="results-rw"></div>
     </div>
     <div class="twocol">

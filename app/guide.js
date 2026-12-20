@@ -233,6 +233,15 @@
   }
 
   // ---------------------------------------------------------------- launch day
+  // Launch rod angle from the last simulation (sim/rodangle.py): lean the rod into the wind so it drifts back to the pad.
+  function rodLine(f) {
+    const lp = f && f.launch_plan;
+    if (!lp) return "Simulate with today's wind on the Fly tab to get the launch rod angle.";
+    const a = Math.round(lp.rod_angle_deg);
+    return a > 0
+      ? [`Set the launch rod `, h("strong", "", `${a}° into the wind`), ` (top of the rod leaning toward where the wind comes from), as simulated for ${fmt(lp.wind_mph, 0)} mph. If the wind has changed, simulate again.`]
+      : [`Keep the launch rod `, h("strong", "", "vertical"), ` (simulated for ${fmt(lp.wind_mph, 0)} mph wind). If the wind picks up, simulate again for the rod angle.`];
+  }
   function launchDay(R) {
     const sec = h("section", "card panel-pad guide-sec span");
     sec.append(h("h2", "", "Launch day"), h("p", "note", "Tick these off at the field. Clear ticks (top) resets everything for the next flight."));
@@ -250,6 +259,7 @@
       `Set the motor delay to ${W().delay()} s and load the motor. Retain it (hook, retainer or tape).`,
       "Pack wadding, then the parachute, then the eggs and altimeter. Turn the altimeter on.",
       `Weigh the loaded rocket (650 g or less) and check the balance point on the CG stand.`,
+      rodLine(W().view().flight),
       "Slide it on the rail; check it moves freely. Insert the igniter last, at the pad.",
     ], "field");
     col("After the flight", [

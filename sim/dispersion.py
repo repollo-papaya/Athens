@@ -92,9 +92,16 @@ def sample(rng: random.Random, imp: Imperfections, wind_mph: float, wind_from_de
 
 
 def perturbed_launch(launch, s: dict):
+    """The launch with this flight's wind, gusts and rail error. The random tilt adds to the rod's set lean
+    (as vectors): the rod is aimed at the forecast wind, and the pad is a degree or so off wherever it points."""
+    import math
     from dataclasses import replace
+    set_dir = math.radians(launch.wind_from_deg if launch.rail_dir_deg is None else launch.rail_dir_deg)
+    err_dir = math.radians(s["rail_dir_deg"])
+    x = launch.rail_angle_deg * math.sin(set_dir) + s["rail_tilt_deg"] * math.sin(err_dir)
+    y = launch.rail_angle_deg * math.cos(set_dir) + s["rail_tilt_deg"] * math.cos(err_dir)
     return replace(launch, wind_mph=s["wind_mph"], wind_from_deg=s["wind_from_deg"], turbulence_pct=s["turbulence_pct"],
-                   rail_angle_deg=launch.rail_angle_deg + s["rail_tilt_deg"], rail_dir_deg=s["rail_dir_deg"], seed=s["seed"])
+                   rail_angle_deg=math.hypot(x, y), rail_dir_deg=math.degrees(math.atan2(x, y)) % 360, seed=s["seed"])
 
 
 def listeners(s: dict) -> list:
@@ -156,6 +163,9 @@ def summarize(flights: list[dict], target_ft: float, nominal: dict | None = None
     if all("landing_distance_ft" in f for f in flights):
         out["landing_distance_ft"] = {"p50": r(pct([f["landing_distance_ft"] for f in flights], 0.5), 0),
                                       "p90": r(pct([f["landing_distance_ft"] for f in flights], 0.9), 0)}
+    if all(f.get("landing_downwind_ft") is not None for f in flights):
+        dw = [f["landing_downwind_ft"] for f in flights]
+        out["landing_downwind_ft"] = {"p10": r(pct(dw, 0.1), 0), "p50": r(pct(dw, 0.5), 0), "p90": r(pct(dw, 0.9), 0)}
     if all("velocity_off_rail_fps" in f for f in flights):
         out["velocity_off_rail_fps"] = {"min": r(min(f["velocity_off_rail_fps"] for f in flights))}
     if nominal:
@@ -183,7 +193,8 @@ def fly_one(orl, doc_for_delay, launch, calibration, target_ft, *, thrust_scale:
                  listeners=[thrust_scale_listener(thrust_scale * s["impulse"])] + listeners(s), **kw)
     p = r["predicted"]
     return {"apogee_ft": p["apogee_ft"], "duration_s": p["duration_s"], "score": r["score"]["total"],
-            "landing_distance_ft": p["landing_distance_ft"], "velocity_off_rail_fps": p["velocity_off_rail_fps"],
+            "landing_distance_ft": p["landing_distance_ft"], "landing_downwind_ft": p.get("landing_downwind_ft"),
+            "velocity_off_rail_fps": p["velocity_off_rail_fps"],
             "time_to_apogee_s": p["time_to_apogee_s"]}
 
 
