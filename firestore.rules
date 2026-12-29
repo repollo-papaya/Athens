@@ -26,7 +26,7 @@ service cloud.firestore {
     // Only these accounts may claim simulation requests and write results.
     function isWorker() {
       return signedIn() && request.auth.uid in [
-        "lfmKu1teWeamNsayaEFL8n1rwar1"    // temporary test worker (cloud session, Nov 27 2026); remove when retired
+        "KqdLMoAD2PUeVj4LzF36AEZr9y43"    // temporary test worker (cloud session, Dec 29 2026); remove when retired
       ];
     }
 
