@@ -336,6 +336,39 @@ def thrust_scale_listener(scale: float):
     return ThrustScale()
 
 
+_SCALED: dict = {}
+
+
+def scaled_motor(motor, scale: float):
+    """A copy of an OpenRocket motor with every thrust point multiplied by `scale` (same masses and burn time).
+
+    Does what thrust_scale_listener does without a Python callback on every time step: flights are about
+    twice as fast, and can run on several threads at once (worker.pmap).
+    """
+    if abs(scale - 1.0) < 1e-9:
+        return motor
+    key = (str(motor.getDigest()), round(scale, 9))
+    if key not in _SCALED:
+        B = jpype.JClass("info.openrocket.core.motor.ThrustCurveMotor$Builder")
+        thrust = jpype.JArray(jpype.JDouble)([float(f) * scale for f in motor.getThrustPoints()])
+        b = (B().setManufacturer(motor.getManufacturer()).setDesignation(motor.getDesignation())
+             .setDescription(motor.getDescription()).setMotorType(motor.getMotorType())
+             .setStandardDelays(motor.getStandardDelays()).setDiameter(motor.getDiameter()).setLength(motor.getLength())
+             .setTimePoints(motor.getTimePoints()).setThrustPoints(thrust).setCGPoints(motor.getCGPoints())
+             .setInitialMass(motor.getInitialMass()).setAvailability(motor.isAvailable())
+             .setDigest(f"{motor.getDigest()}-x{scale:.9f}"))
+        for setter, getter in (("setCaseInfo", "getCaseInfo"), ("setPropellantInfo", "getPropellantInfo"),
+                               ("setCode", "getCode"), ("setCommonName", "getCommonName")):
+            try:
+                v = getattr(motor, getter)()
+                if v is not None:
+                    getattr(b, setter)(v)
+            except Exception:
+                pass
+        _SCALED[key] = b.build()
+    return _SCALED[key]
+
+
 def find_motor(designation: str, manufacturer_hint: str, nar_impulse_ns: float, diameter_mm: float):
     """The database motor matching an approved-list entry, closest to NAR's tested impulse.
 

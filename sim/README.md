@@ -185,6 +185,27 @@ Measured with a typical ARC rocket at 10 mph:
 Simulations report `landing_downwind_ft` (+ downwind, - upwind) and `landing_crosswind_ft`. In the
 real-world flights, the pad's random 1° tilt is added to the rod's set lean as a vector.
 
+## Wind flights (`sim/windpaths.py`)
+
+The Fly tab's "Wind flight" card animates the whole flight, from the rod to the ground. Every Fly-tab
+simulation also flies the rocket at 0, 5, 10, 15 and 20 mph, each at 0, 5, 10 and 15° into the wind,
+plus the conditions' own wind at those angles and the chosen one (the rod sweep's flights are reused).
+Each path is a side view along the wind: time, feet downwind (negative upwind), feet up, and the tilt
+from vertical (negative: nose into the wind), with points every 0.04 s during boost, 0.1 s coasting and
+1 s under the parachute, about 115 points a flight. They go in the design's flight as `wind_paths`
+(about 70 KB), with the angle that lands closest within the rod sweep's 30 ft height limit at each wind.
+
+Measured with Ederance (29 mm mount, F59) at 10 mph: vertical lands 584 ft downwind, 7° 402 ft,
+15° 177 ft; with no wind, 15° of tilt lands 361 ft upwind.
+
+OpenRocket's orientation is THETA (elevation above the horizon) and PHI (azimuth, 0 = north).
+
+Speed: NAR's tested impulse is built into a copy of the motor (`openrocket.scaled_motor`) instead of a Python
+listener that OpenRocket called every time step; that halves a flight's time and lets the rod sweep and
+the wind flights run on four threads of the one JVM (`worker.pmap`, about 2.3x faster). Building a
+design is not thread-safe, so it is done under a lock. A Fly-tab simulation with the wind flights takes
+about 21 s plus the real-world flights (capped at 40 s), which still use Python listeners.
+
 ## Real-world imperfections (`sim/dispersion.py`)
 
 One OpenRocket flight is the rocket exactly as drawn in a steady wind, so it comes out too perfect.

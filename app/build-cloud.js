@@ -71,7 +71,7 @@ async function simulate() {
     stopWatching = onSnapshot(ref, (snap) => {
       const job = snap.data(); if (!job) return;
       if (job.status !== "pending") clearTimeout(waitTimer);
-      if (job.status === "running") setStatus("running", "Running", "OpenRocket is finding the best launch rod angle for the wind, then flying your rocket 20 more times with real-world imperfections (about 20 s)…");
+      if (job.status === "running") setStatus("running", "Running", "OpenRocket is finding the best launch rod angle for the wind, flying your rocket in five wind speeds for the wind flight, then 20 more times with real-world imperfections (up to a minute)…");
       if (job.status === "failed") { setStatus("failed", "Failed", job.error || "No reason given."); B().setCloudReady(true); }
       if (job.status === "done") {
         B().setCloudReady(true);

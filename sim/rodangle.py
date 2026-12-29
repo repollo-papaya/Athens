@@ -25,12 +25,14 @@ def row(angle_deg: int, p: dict) -> dict:
             "downwind_ft": p.get("landing_downwind_ft"), "distance_ft": p["landing_distance_ft"]}
 
 
-def sweep(fly, wind_mph: float, max_deg: int = MAX_DEG) -> list[dict]:
+def sweep(fly, wind_mph: float, max_deg: int = MAX_DEG, pmap=map) -> list[dict]:
     """fly(angle_deg) -> predicted dict (apogee_ft, duration_s, landing_downwind_ft, landing_distance_ft).
 
-    Angles are degrees into the wind. One flight per whole degree, 0 to max_deg.
+    Angles are degrees into the wind. One flight per whole degree, 0 to max_deg. `pmap` may fly them
+    in parallel.
     """
-    return [row(a, fly(float(a))) for a in (range(0, max_deg + 1) if wind_mph >= CALM_MPH else [0])]
+    angles = list(range(0, max_deg + 1) if wind_mph >= CALM_MPH else [0])
+    return [row(a, p) for a, p in zip(angles, pmap(lambda a: fly(float(a)), angles))]
 
 
 def choose(rows: list[dict], max_loss_ft: float = MAX_LOSS_FT) -> dict:

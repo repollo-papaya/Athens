@@ -25,6 +25,7 @@ import argparse
 import json
 import os
 import sys
+import threading
 import time
 import traceback
 from dataclasses import replace
@@ -571,11 +572,29 @@ def run_job(orl, job: dict, calibration) -> dict:
 IMPERFECT_FLIGHTS = 20
 
 
+BUILD_LOCK = threading.RLock()     # loading and building a design is not thread-safe; flying it is
+THREADS = max(1, min(4, os.cpu_count() or 1))
+
+
+def pmap(fn, items):
+    """map() over flights on THREADS threads of the one OpenRocket JVM (JPype releases the GIL in Java).
+
+    About 2.3x faster on 4 cores. Flights in parallel can differ from serial ones by ~0.1 ft (wind
+    turbulence draws), far below the flight-to-flight noise the rod sweep already allows for.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    items = list(items)
+    if THREADS == 1 or len(items) < 2:
+        return [fn(x) for x in items]
+    with ThreadPoolExecutor(THREADS) as ex:
+        return list(ex.map(fn, items))
+
+
 def run_spec(orl, job: dict, calibration) -> dict:
     """Simulate a rocket built in the app from a blank page or a template (a part list)."""
     from build import TEMPLATE, build_rocket, check_spec, set_motor
     from design import export
-    from openrocket import Launch, calibration_for, find_motor, thrust_scale_listener
+    from openrocket import Launch, calibration_for, find_motor, scaled_motor
     from simulate import run_with
     spec = json.loads(job["spec_json"])
     check_spec(spec)
@@ -597,7 +616,8 @@ def run_spec(orl, job: dict, calibration) -> dict:
     motor = find_motor(entry["designation"], entry["manufacturer"], entry["total_impulse_ns"], entry["diameter_mm"])
     if motor is None:
         raise ValueError(f"OpenRocket has no data for {entry['designation']}")
-    listeners = [thrust_scale_listener(entry["total_impulse_ns"] / float(motor.getTotalImpulseEstimate()))]
+    # NAR's tested impulse, built into the motor's thrust curve (no Python callback: faster, and safe on threads).
+    flown_motor = scaled_motor(motor, entry["total_impulse_ns"] / float(motor.getTotalImpulseEstimate()))
     liftoff = spec.get("liftoff_mass_g")
     if liftoff is not None and not 100 <= float(liftoff) <= 1000:
         raise ValueError("measured liftoff mass must be 100-1000 g")
@@ -606,19 +626,27 @@ def run_spec(orl, job: dict, calibration) -> dict:
     if rod is not None and not (isinstance(rod, (int, float)) and 0 <= rod <= 20):
         raise ValueError("launch rod angle must be 0-20 degrees")
 
-    def simulate(extra=None, angle=None, keep=None):
-        doc = orl.load_doc(str(TEMPLATE))
-        build_rocket(doc.getRocket(), spec)
-        set_motor(doc.getRocket(), motor, delay)
-        return run_with(orl, TEMPLATE, replace(launch, rail_angle_deg=launch.rail_angle_deg if angle is None else angle),
+    def simulate(extra=None, angle=None, keep=None, wind=None, path=False):
+        with BUILD_LOCK:
+            doc = orl.load_doc(str(TEMPLATE))
+            build_rocket(doc.getRocket(), spec)
+            set_motor(doc.getRocket(), flown_motor, delay)
+        at = replace(launch, rail_angle_deg=launch.rail_angle_deg if angle is None else angle,
+                     wind_mph=launch.wind_mph if wind is None else wind)
+        return run_with(orl, TEMPLATE, at, path=path, lock=BUILD_LOCK,
                         calibration=calibration_for(calibration, TEMPLATE.name),
-                        target_apogee_ft=float(job.get("target_apogee_ft", 800)), doc=doc, listeners=listeners,
+                        target_apogee_ft=float(job.get("target_apogee_ft", 800)), doc=doc,
                         liftoff_mass_g=(float(liftoff) + (extra or 0)) if liftoff is not None else None,
                         extra_mass_g=None if liftoff is not None else extra, keep_doc=extra is None if keep is None else keep)
 
     # Launch rod angle: fly every whole degree into the wind, pick (or use the team's) angle, then fly everything at it.
     from rodangle import choose, plan, row, sweep
-    rows = sweep(lambda a: simulate(angle=a, keep=False)["predicted"], launch.wind_mph)
+    flown = {}      # angle -> the flight at today's wind, with its path, for the wind flights below
+
+    def at_angle(a):
+        flown[round(a, 1)] = simulate(angle=a, keep=False, path=True)
+        return flown[round(a, 1)]["predicted"]
+    rows = sweep(at_angle, launch.wind_mph, pmap=pmap)
     angle = float(rod) if rod is not None else float(choose(rows)["angle_deg"])
     launch = replace(launch, rail_angle_deg=angle)
     if rod is not None and round(angle) not in [r["angle_deg"] for r in rows]:     # a set angle past the sweep, or a calm day
@@ -626,9 +654,15 @@ def run_spec(orl, job: dict, calibration) -> dict:
     launch_plan = plan(rows, launch.wind_mph, angle, auto=rod is None)
     launch_plan["rail_ft"] = launch.rail_length_ft
 
-    result = simulate()
+    result = simulate(path=True)
     p = result["predicted"]
     r10 = simulate(10)["predicted"]
+    # Wind flights (sim/windpaths.py): the whole path at several wind speeds and rod angles, for the app's animation.
+    from windpaths import grid
+    flown[round(angle, 1)] = result
+    wind_paths = grid(lambda wnd, a: simulate(angle=a, keep=False, wind=wnd, path=True), launch.wind_mph, flown,
+                      angle, launch_plan["max_loss_ft"], pmap=pmap)
+    result.pop("path", None)
     # The same rocket flown IMPERFECT_FLIGHTS times with real-world imperfections (sim/dispersion.py): how far real
     # flights scatter around the perfect one.
     real_world = None
@@ -648,7 +682,7 @@ def run_spec(orl, job: dict, calibration) -> dict:
               "target_apogee_ft": result["target_apogee_ft"],
               "sensitivity": {"apogee_ft_per_10g": round(r10["apogee_ft"] - p["apogee_ft"], 2),
                               "duration_s_per_10g": round(r10["duration_s"] - p["duration_s"], 3)},
-              "launch_plan": launch_plan, **({"real_world": real_world} if real_world else {})}
+              "launch_plan": launch_plan, "wind_paths": wind_paths, **({"real_world": real_world} if real_world else {})}
     design = export(orl, result.pop("_doc"), flight=flight, source="built in the app")
     return {
         "sim_version": result["sim_version"], "calibration_id": result["calibration_id"],

@@ -21,6 +21,7 @@ import os
 import sys
 import tempfile
 import zipfile
+from contextlib import nullcontext
 from dataclasses import asdict
 from pathlib import Path
 
@@ -97,13 +98,14 @@ def run(ork: Path, launch, *, motor, manufacturer, delay_s, target_apogee_ft, br
 
 def run_with(orl, ork: Path, launch, *, motor=None, manufacturer=None, delay_s=None,
              target_apogee_ft=DEFAULT_TARGET_APOGEE_FT, branch=0, liftoff_mass_g=None, calibration=None,
-             prepare=None, extra_mass_g=None, listeners=None, keep_doc=False, doc=None) -> dict:
+             prepare=None, extra_mass_g=None, listeners=None, keep_doc=False, doc=None, path=False, lock=None) -> dict:
     """One flight on an already-running OpenRocket (the worker keeps one open).
 
     `prepare(rocket)` changes the design before the flight (tube lengths, mount,
     ballast); `extra_mass_g` adds or removes mass keeping the CG; `listeners` run
     during the flight (e.g. thrust scaling). With `keep_doc`, the changed document
-    is returned under "_doc" so the caller can export the design.
+    is returned under "_doc" so the caller can export the design. With `path`, the side-view flight
+    path from the rod to the ground is returned under "path" (sim/windpaths.py).
     """
     import orlab
     from openrocket import configure, describe_rocket
@@ -113,8 +115,9 @@ def run_with(orl, ork: Path, launch, *, motor=None, manufacturer=None, delay_s=N
         doc = orl.load_doc(str(ork))
     if prepare:
         prepare(doc.getRocket())
-    sim = configure(orl, doc, launch, motor=motor, manufacturer=manufacturer, delay_s=delay_s,
-                    liftoff_mass_g=liftoff_mass_g, chute_cd_scale=scale, extra_mass_g=extra_mass_g)
+    with lock or nullcontext():      # building a simulation is not thread-safe; running one is (see pmap in worker.py)
+        sim = configure(orl, doc, launch, motor=motor, manufacturer=manufacturer, delay_s=delay_s,
+                        liftoff_mass_g=liftoff_mass_g, chute_cd_scale=scale, extra_mass_g=extra_mass_g)
     orl.run_simulation(sim, listeners=listeners or None, randomize_seed=False)
     s = orl.get_summary(sim, branch_number=branch)
     T = orlab.FlightDataType
@@ -161,7 +164,13 @@ def run_with(orl, ork: Path, launch, *, motor=None, manufacturer=None, delay_s=N
         "warnings": [str(w) for w in s.warnings]
                     + ([] if calibration else ["uncalibrated: no calibration applied"]),
         **({"_doc": doc} if keep_doc else {}),
+        **({"path": _track(orl, sim, launch, branch)} if path else {}),
     }
+
+
+def _track(orl, sim, launch, branch):
+    from windpaths import track
+    return track(orl, sim, launch, branch)
 
 
 def main(argv: list[str] | None = None) -> None:

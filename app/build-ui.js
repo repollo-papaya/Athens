@@ -976,6 +976,8 @@
     }
     // Launch setup: how far to lean the rod into the wind (sim/rodangle.py on the worker). The prediction above is at that angle.
     $("results-rod").replaceChildren(...(f && f.launch_plan ? [launchSetup(f.launch_plan, f.predicted)] : []));
+    // Wind flight: the rocket from the rod to the ground at several winds and rod angles (windflight.js, sim/windpaths.py).
+    if (window.WindFlight) WindFlight.show($("wind-flight"), f, view.components, { metric: U().metric, alt, speed });
     // Real world: the same rocket flown many times with imperfections (motor, delay, drag, parachute, weight, wind error,
     // gusts, thermals, rail tilt, fin misalignment), from sim/dispersion.py on the worker.
     const rw = f && f.real_world, box = $("results-rw");
