@@ -455,6 +455,7 @@
     cmp.addEventListener("change", () => { st.compare = cmp.checked; draw(); });
     scrub.addEventListener("input", () => { if (st.playing) play(false); st.t = Number(scrub.value) / 100; draw(); renderControls(); });
     new ResizeObserver(() => { if (st && !st.playing) draw(); }).observe(root);
+    new MutationObserver(() => { if (st && !st.playing) draw(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     return { root, windSeg, rodSeg, speedSeg, playBtn, cmp, main, close, scrub, cap, read, table, tableNote };
   }
 

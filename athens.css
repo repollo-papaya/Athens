@@ -2,7 +2,8 @@
    One light look, after the city: white marble, Aegean blue, terracotta, olive and ochre.
    Blue (--act) is anything you can press. Terracotta (--accent) is the target and the flight: dimension
    lines, the selected part, the best result, Simulate. Terracotta is for lines and fills, not body text.
-   There is no dark mode: the page is always white, on screen and on paper. */
+   Light (white marble) by default; the moon button in the header switches to Athens at night (athens.js
+   keeps the choice). Dark colours apply on screen only, so paper is always light. */
 :root {
   --bg: #ffffff; --surface: #ffffff; --canvas: #ffffff; --field: #f8f6f1; --soft: #f1ede4;
   --fg: #1b2a41; --muted: #5b6474; --line: #e7e1d5; --edge: #b5ad9d;
@@ -13,7 +14,7 @@
   --bad: #a8322d; --bad-bg: #fbecea; --bad-line: #ecbdb8; --bad-fg: #922a26;
   --dock: rgba(255, 255, 255, 0.94); --dock-fg: #1b2a41; --dock-muted: #5b6474; --dock-ok: #4a5a1c; --dock-bad: #a8322d;
   --sky: #f2f6fa; --ground: #1c3f66;
-  --marble: #f8f6f1;
+  --marble: #f8f6f1; --bar: rgba(255, 255, 255, 0.9);
   --shadow: 0 1px 2px rgba(27, 42, 65, 0.04), 0 10px 28px -18px rgba(27, 42, 65, 0.22);
   --shadow-up: 0 2px 4px rgba(27, 42, 65, 0.05), 0 18px 36px -18px rgba(27, 42, 65, 0.3);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -21,6 +22,25 @@
   --display: "Marcellus", "Trajan Pro", Georgia, serif;
   --wide: 108%;
   color-scheme: light;
+}
+/* Athens at night: deep Aegean blue, marble-coloured text, the same terracotta and olive */
+@media screen {
+  :root[data-theme="dark"] {
+    --bg: #0e1828; --surface: #152238; --canvas: #121e33; --field: #1a2940; --soft: #213149;
+    --fg: #ece6da; --muted: #a7b0bf; --line: #2a3a55; --edge: #5f6f8b;
+    --act: #82b4e6; --act-hover: #a6caef; --act-fg: #0e1828; --act-soft: #1f3454;
+    --accent: #e3845f; --accent-fg: #0e1828; --accent-soft: #3b2a27;
+    --ok-bg: #1e2d1d; --ok-line: #46603a; --ok-fg: #bdd38a;
+    --warn-bg: #33291a; --warn-line: #6a5427; --warn-fg: #edc97c;
+    --bad: #f08c82; --bad-bg: #3a1f25; --bad-line: #6f3539; --bad-fg: #f4a59c;
+    --dock: rgba(19, 31, 50, 0.94); --dock-fg: #ece6da; --dock-muted: #a7b0bf; --dock-ok: #bdd38a; --dock-bad: #f08c82;
+    --sky: #13233b; --ground: #183252;
+    --marble: #1a2940; --bar: rgba(16, 27, 45, 0.88);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 12px 30px -18px rgba(0, 0, 0, 0.7);
+    --shadow-up: 0 2px 4px rgba(0, 0, 0, 0.3), 0 18px 36px -16px rgba(0, 0, 0, 0.8);
+    color-scheme: dark;
+  }
+  :root[data-theme="dark"] .brand::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10 1.5 18.5 6H1.5z' fill='%2382b4e6'/%3E%3Cpath d='M2 7.5h16M2 17.25h16M2 19h16' stroke='%2382b4e6' stroke-width='1.5'/%3E%3Cpath d='M4 9v7M8 9v7M12 9v7M16 9v7' stroke='%23e3845f' stroke-width='1.8'/%3E%3C/svg%3E"); }
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -45,10 +65,21 @@ button { -webkit-tap-highlight-color: transparent; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* header, in the same place on every page: it stays at the top, and slims down once the page scrolls */
-.appbar { position: sticky; top: 0; z-index: 30; background: rgba(255, 255, 255, 0.9); -webkit-backdrop-filter: saturate(1.4) blur(10px); backdrop-filter: saturate(1.4) blur(10px);
+.appbar { position: sticky; top: 0; z-index: 30; background: var(--bar); -webkit-backdrop-filter: saturate(1.4) blur(10px); backdrop-filter: saturate(1.4) blur(10px);
   border-bottom: 1px solid var(--line); transition: box-shadow 0.3s var(--ease); }
 .appbar .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.75rem; transition: min-height 0.3s var(--ease); }
 .appbar.slim { box-shadow: 0 8px 24px -18px rgba(27, 42, 65, 0.35); }
+/* light / dark switch, the last thing in the header */
+.theme-btn { display: grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; margin-left: 0.35rem; border: 1px solid var(--line); border-radius: 50%;
+  background: var(--surface); color: var(--fg); cursor: pointer; transition: background-color 0.2s, border-color 0.2s, transform 0.4s var(--ease); }
+.theme-btn:hover { background: var(--act-soft); border-color: var(--act); }
+.theme-btn:active { transform: rotate(-20deg) scale(0.94); }
+.theme-btn svg { width: 1.15rem; height: 1.15rem; }
+.theme-btn .sun { display: none; }
+:root[data-theme="dark"] .theme-btn .sun { display: block; }
+:root[data-theme="dark"] .theme-btn .moon { display: none; }
+/* a smooth fade when switching (athens.js adds .theme-fade for a moment) */
+.theme-fade, .theme-fade *, .theme-fade *::before, .theme-fade *::after { transition: background-color 0.35s, border-color 0.35s, color 0.35s, fill 0.35s, stroke 0.35s !important; }
 .appbar.slim .wrap { min-height: 3rem; }
 .brand { display: inline-flex; align-items: center; gap: 0.55rem; font-family: var(--display); font-size: 1.1875rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--fg); text-decoration: none; white-space: nowrap; padding: 0.5rem 0; }
 .brand::before { content: ""; flex: none; width: 1.25rem; height: 1.25rem; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10 1.5 18.5 6H1.5z' fill='%231e5a96'/%3E%3Cpath d='M2 7.5h16M2 17.25h16M2 19h16' stroke='%231e5a96' stroke-width='1.5'/%3E%3Cpath d='M4 9v7M8 9v7M12 9v7M16 9v7' stroke='%23c65a3a' stroke-width='1.8'/%3E%3C/svg%3E") center / contain no-repeat; }
@@ -60,7 +91,14 @@ button { -webkit-tap-highlight-color: transparent; }
 .appnav a:hover::after, .appnav a[aria-current="page"]::after { transform: scaleX(1); }
 .appnav a[aria-current="page"] { color: var(--fg); font-weight: 650; }
 @media (max-width: 34rem) { .brand span { display: none; } }
-@media (max-width: 22rem) { .appbar .wrap { gap: 0.5rem; } .appnav { gap: 0; margin-right: -0.4rem; font-size: 0.875rem; } .appnav a { padding: 0 0.4rem; } }
+@media (max-width: 26rem) {
+  .appbar .wrap { gap: 0.5rem; }
+  .brand { gap: 0.4rem; font-size: 1rem; letter-spacing: 0.08em; }
+  .appnav { gap: 0; margin-right: -0.3rem; font-size: 0.875rem; }
+  .appnav a { padding: 0 0.4rem; } .appnav a::after { left: 0.4rem; right: 0.4rem; }
+  .theme-btn { width: 2.25rem; height: 2.25rem; margin-left: 0.2rem; }
+}
+@media (max-width: 22rem) { .brand { font-size: 0; gap: 0; } .appnav a { padding: 0 0.35rem; } }
 
 /* buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-height: 2.5rem; padding: 0.4rem 1.1rem; border-radius: 999px;
@@ -104,7 +142,7 @@ button { -webkit-tap-highlight-color: transparent; }
 
 /* back to the top */
 .to-top { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(var(--to-top-lift, 0px) + 1rem + env(safe-area-inset-bottom, 0px)); z-index: 25;
-  display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; border: 1px solid var(--line); background: #fff; color: var(--act);
+  display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--act);
   box-shadow: var(--shadow-up); cursor: pointer; opacity: 0; transform: translateY(12px) scale(0.9); pointer-events: none; transition: opacity 0.3s var(--ease), transform 0.35s var(--ease), background-color 0.2s; }
 .to-top.show { opacity: 1; transform: none; pointer-events: auto; }
 .to-top:hover { background: var(--act-soft); }

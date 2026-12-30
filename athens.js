@@ -2,7 +2,8 @@
    - the header slims down and casts a shadow once the page scrolls
    - big buttons (Simulate, the main button on a page) lean toward the mouse and spring back
    - sections rise into place as they scroll into view (pages that mark them with data-reveal)
-   - a round button brings you back to the top of a long page */
+   - a round button brings you back to the top of a long page
+   - the sun/moon button in the header switches light and dark, and remembers the choice */
 (function () {
   "use strict";
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -12,6 +13,31 @@
 
   ready(() => {
     const bar = document.querySelector(".appbar");
+
+    // light / dark switch
+    const nav = document.querySelector(".appnav");
+    if (nav) {
+      const root = document.documentElement;
+      const sw = document.createElement("button");
+      sw.type = "button"; sw.className = "theme-btn";
+      sw.innerHTML = '<svg class="moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 12.6A7 7 0 0 1 7.4 3.5a7 7 0 1 0 9.1 9.1z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>'
+        + '<svg class="sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M10 1.8v2.1M10 16.1v2.1M1.8 10h2.1M16.1 10h2.1M4.2 4.2l1.5 1.5M14.3 14.3l1.5 1.5M4.2 15.8l1.5-1.5M14.3 5.7l1.5-1.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
+      const label = () => {
+        const dark = root.dataset.theme === "dark";
+        sw.setAttribute("aria-pressed", String(dark));
+        sw.setAttribute("aria-label", "Dark mode");
+        sw.title = dark ? "Switch to light mode" : "Switch to dark mode";
+      };
+      label();
+      sw.addEventListener("click", () => {
+        const dark = root.dataset.theme !== "dark";
+        if (!still) { root.classList.add("theme-fade"); setTimeout(() => root.classList.remove("theme-fade"), 400); }
+        if (dark) root.dataset.theme = "dark"; else delete root.dataset.theme;
+        try { localStorage.setItem("athens-theme", dark ? "dark" : "light"); } catch (e) { /* private mode: just this page */ }
+        label();
+      });
+      nav.appendChild(sw);
+    }
 
     // header and back-to-top both follow the scroll
     const top = document.createElement("button");
@@ -30,7 +56,7 @@
       ticking = false;
       const y = scrollY;
       if (bar) bar.classList.toggle("slim", y > 12);
-      top.classList.toggle("show", y > innerHeight * 1.2);
+      top.classList.toggle("show", y > Math.min(400, innerHeight * 0.5));
     };
     addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
     onScroll();

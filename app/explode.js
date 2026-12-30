@@ -840,6 +840,8 @@
   // keep up with the Build tab and the window
   addEventListener("builder-updated", () => { if (dlg.open) rebuild(true); });
   if (window.ResizeObserver) new ResizeObserver(() => { if (dlg.open && M && !M.empty) { const s = cv.clientWidth + "x" + cv.clientHeight; if (s !== lastSize) { lastSize = s; kick(); } } }).observe(cv);
+  // the light / dark switch repaints with the new colours
+  new MutationObserver(() => { if (dlg.open) kick(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
   // for tests and other tabs
   window.ExplodedView = { open, close, select: (i) => select(i), pick: (x, y) => pickAt(x, y), hits: () => hits ? hits.length : 0, explode: (v) => setExplode(v, false), state: () => ({ sel, t: st.t, target: st.target, parts: M ? M.parts.map(p => ({ id: p.id, name: labelOf(p), pieces: p.pieces.length, dx: p.dx, radial: p.radial })) : [] }) };

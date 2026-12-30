@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>try { if (localStorage.getItem("athens-theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {}</script>
 <title>Athens Rocket Designer</title>
 <meta name="description" content="Design, check, build and fly an American Rocketry Challenge rocket, step by step. Made for first-time rocketeers.">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -21,7 +22,7 @@
   h2 + .intro { color: var(--muted); max-width: 60ch; margin-top: 0.5rem; }
 
   /* the flight */
-  .hero { background: linear-gradient(180deg, var(--sky) 0%, #fafbfc 70%, #fff 100%); }
+  .hero { background: linear-gradient(180deg, var(--sky) 0%, var(--bg) 100%); }
   .hero .wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; padding-top: 2.5rem; }
   .hero h1 { font-size: clamp(2.25rem, 4.6vw, 3.75rem); line-height: 1.04; letter-spacing: 0; }
   .hero .eyebrow { display: inline-block; margin-bottom: 1rem; font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent); }
@@ -63,7 +64,7 @@
   .steps { list-style: none; counter-reset: step; margin: 1.75rem 0 0; padding: 0; }
   .steps li { counter-increment: step; display: grid; grid-template-columns: 2.75rem minmax(0, 1fr); gap: 0.25rem 0.5rem; padding: 1.1rem 0; border-top: 1px solid var(--line); }
   .steps li { transition: background-color 0.3s var(--ease); }
-  .steps li:hover { background: linear-gradient(90deg, var(--marble), rgba(248, 246, 241, 0)); }
+  .steps li:hover { background: linear-gradient(90deg, var(--marble), transparent); }
   .steps li::before { content: counter(step, upper-roman); grid-row: 1 / span 3; font-family: var(--display); font-size: 1.75rem; line-height: 1; color: var(--act); }
   .steps h3 { font-size: 1.125rem; }
   .steps p { color: var(--muted); max-width: 62ch; }
