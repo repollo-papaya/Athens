@@ -4,33 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Design - Athens</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 1c5 5 6 10 6 15v12H10V16C10 11 11 6 16 1z' fill='%231f3fbf'/%3E%3Cpath d='M10 18l-7 8v5l7-3zM22 18l7 8v5l-7-3z' fill='%23f0641e'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 1c5 5 6 10 6 15v12H10V16C10 11 11 6 16 1z' fill='%231e5a96'/%3E%3Cpath d='M10 18l-7 8v5l7-3zM22 18l7 8v5l-7-3z' fill='%23c65a3a'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Marcellus&display=swap">
 <link rel="stylesheet" href="../athens.css">
+<script src="../athens.js" defer></script>
 <link rel="stylesheet" href="../auth.css">
 <style>
   /* Rocket builder. Seven tabs, one job on screen at a time. The drawing leads the Build tab; parts are
      added and edited under it. The bar at the bottom is always there: the numbers, and Simulate. */
   :root {
-    --wood: #efd29c; --print: #b4cdf5;
-    --airframe: #1f3fbf; --internal: #3f4d78; --chute: #cf3a1d; --shoulder: #a52d86; --motor: #8c99bd;
-    --fin-fill: rgba(31, 63, 191, 0.08); --hl: #f0641e; --hl-fill: rgba(240, 100, 30, 0.16);
+    --wood: #efd29c; --print: #c5d8ec;
+    --airframe: #1e5a96; --internal: #4a5a72; --chute: #b8452a; --shoulder: #8a4f7d; --motor: #9aa3b2;
+    --fin-fill: rgba(30, 90, 150, 0.08); --hl: #c65a3a; --hl-fill: rgba(198, 90, 58, 0.16);
   }
-  @media screen and (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --wood: #7a5c31; --print: #5b7fc4; --airframe: #a5baff; --internal: #b3c0e4; --chute: #ff9a78; --shoulder: #eb9ad8; --motor: #6476ab;
-      --fin-fill: rgba(165, 186, 255, 0.12); --hl: #ff8744; --hl-fill: rgba(255, 135, 68, 0.2);
-    }
-  }
-  @media screen {
-    :root[data-theme="dark"] {
-      --wood: #7a5c31; --print: #5b7fc4; --airframe: #a5baff; --internal: #b3c0e4; --chute: #ff9a78; --shoulder: #eb9ad8; --motor: #6476ab;
-      --fin-fill: rgba(165, 186, 255, 0.12); --hl: #ff8744; --hl-fill: rgba(255, 135, 68, 0.2);
-    }
-  }
-  html { scroll-padding: 1rem 0 6rem; }
+  html { scroll-padding: 4.5rem 0 6rem; }
   .note { font-size: 0.875rem; line-height: 1.5; color: var(--muted); max-width: 80ch; }
   .note strong, .note b { color: var(--fg); font-weight: 650; }
   .note:empty { display: none; }
@@ -42,26 +31,26 @@
   /* rocket name, saving, units */
   .top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
   .top .name { flex: 1 1 12rem; min-width: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--fg);
-    font-size: clamp(1.375rem, 5vw, 1.75rem); font-weight: 750; font-stretch: var(--wide); letter-spacing: -0.01em; line-height: 1.2; padding: 0.2rem 0; text-overflow: ellipsis; }
+    font-family: var(--display); font-size: clamp(1.5rem, 5vw, 2rem); font-weight: 400; letter-spacing: 0.005em; line-height: 1.2; padding: 0.2rem 0; text-overflow: ellipsis; }
   .top .name:hover { border-bottom-color: var(--line); }
   .top .name:focus { border-bottom-color: var(--act); outline: none; }
   .save-state { font-size: 0.875rem; color: var(--warn-fg); white-space: nowrap; margin-right: 0.25rem; }
   .save-state.ok { color: var(--ok-fg); }
-  .sel { min-height: 2.5rem; border: 1px solid var(--edge); border-radius: 6px; background: var(--surface); color: var(--fg); font-size: 0.875rem; padding: 0.35rem 0.5rem; max-width: 100%; }
+  .sel { min-height: 2.5rem; border: 1px solid var(--edge); border-radius: 999px; background: var(--surface); color: var(--fg); font-size: 0.875rem; padding: 0.35rem 0.7rem; max-width: 100%; }
   #template { width: 5.5rem; }
   @media (max-width: 40rem) { .top .name { flex-basis: 100%; } .save-state { order: 1; flex-basis: 100%; white-space: normal; } .top .btn { padding-inline: 0.8rem; } .top .sel { flex: 1 1 4.25rem; width: 4.25rem; min-width: 0; min-height: 2.75rem; } }
 
   /* tabs: all on one line, also on a phone */
   .tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
   .tabs::-webkit-scrollbar { display: none; }
-  .tabs button { border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font-size: 0.9375rem; font-weight: 600; padding: 0.6rem 0.95rem 0.45rem; min-height: 2.75rem; cursor: pointer; white-space: nowrap; }
+  .tabs button { border: 0; border-bottom: 2px solid transparent; transition: color 0.2s, border-color 0.25s; background: none; color: var(--muted); font-size: 0.9375rem; font-weight: 600; padding: 0.6rem 0.95rem 0.45rem; min-height: 2.75rem; cursor: pointer; white-space: nowrap; }
   .tabs button:hover { color: var(--act); }
-  .tabs button[aria-selected="true"] { color: var(--act); border-bottom-color: var(--act); }
+  .tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); }
   .tabs button:focus-visible { outline-offset: -3px; border-radius: 6px; }
   @media (max-width: 34rem) { .tabs { gap: 0; justify-content: space-between; } .tabs button { padding-inline: 0.45rem; font-size: 0.875rem; } .tab-long { display: none; } }
   @media (max-width: 22rem) { .tabs button { padding-inline: 0.2rem; } }
 
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; min-width: 0; box-shadow: var(--shadow); }
   .panel-pad { padding: 1.1rem 1.25rem 1.25rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.8rem; align-content: start; }
   @media (max-width: 40rem) { .panel-pad { padding: 1rem; } }
   .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
@@ -77,7 +66,7 @@
   .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.75rem, 1fr)); gap: 0.8rem; }
   .fld { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.3rem; align-content: start; min-width: 0; font-size: 0.875rem; font-weight: 600; line-height: 1.3; }
   .fld.wide, .fields .wide { grid-column: 1 / -1; }
-  .box { display: flex; align-items: center; min-width: 0; border: 1px solid var(--edge); border-radius: 6px; background: var(--field); min-height: 2.75rem; }
+  .box { display: flex; align-items: center; min-width: 0; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); min-height: 2.75rem; }
   .box:focus-within { outline: 3px solid var(--act); outline-offset: -1px; }
   .box input, .box select { flex: 1 1 auto; width: 100%; min-width: 0; min-height: 2.6rem; border: 0; outline: 0; background: transparent; color: var(--fg); font-size: 1rem; font-weight: 400; padding: 0.4rem 0.6rem; text-overflow: ellipsis; }
   .box select option, .box select optgroup { background: var(--surface); color: var(--fg); }
@@ -93,7 +82,7 @@
   /* saved designs */
   .lib-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
   .lib { list-style: none; margin: 0; padding: 0; }
-  .lib li.item { border-top: 1px solid var(--line); padding: 0.8rem 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.2rem 0.75rem; align-items: center; }
+  .lib li.item { border-top: 1px solid var(--line); padding: 0.8rem 0; transition: background-color 0.2s; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.2rem 0.75rem; align-items: center; }
   .lib .nm { font-weight: 650; overflow-wrap: anywhere; }
   .lib .meta { grid-column: 1 / -1; font-size: 0.875rem; color: var(--muted); }
   .lib .actions { grid-column: 1 / -1; margin-top: 0.35rem; }
@@ -104,8 +93,8 @@
   /* the drawing */
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.45rem 0.75rem; border-bottom: 1px solid var(--line); }
   .bar .state { margin-left: auto; }
-  .seg { display: inline-flex; border: 1px solid var(--edge); border-radius: 6px; overflow: hidden; }
-  .seg button { border: 0; background: transparent; color: var(--fg); font-size: 0.875rem; font-weight: 600; line-height: 1; padding: 0.5rem 0.75rem; min-height: 2.25rem; cursor: pointer; }
+  .seg { display: inline-flex; border: 1px solid var(--edge); border-radius: 999px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; color: var(--fg); font-size: 0.875rem; font-weight: 600; line-height: 1; padding: 0.5rem 0.85rem; min-height: 2.25rem; cursor: pointer; transition: background-color 0.2s, color 0.2s; }
   .seg button + button { border-left: 1px solid var(--line); }
   .seg button:hover:not(:disabled):not([aria-pressed="true"]) { background: var(--act-soft); }
   .seg button[aria-pressed="true"] { background: var(--act); color: var(--act-fg); }
@@ -173,16 +162,18 @@
     .addbox .group { order: 4; flex: 1 1 100%; }
   }
   .cats { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-  .cat { border: 1px solid var(--edge); background: transparent; color: var(--fg); border-radius: 6px; padding: 0.35rem 0.75rem; min-height: 2.25rem; font-size: 0.875rem; font-weight: 600; cursor: pointer; }
+  .cat { border: 1px solid var(--edge); background: transparent; color: var(--fg); border-radius: 999px; transition: background-color 0.2s, border-color 0.2s; padding: 0.35rem 0.75rem; min-height: 2.25rem; font-size: 0.875rem; font-weight: 600; cursor: pointer; }
   .cat:hover { background: var(--act-soft); }
   .cat[aria-pressed="true"] { background: var(--act); border-color: var(--act); color: var(--act-fg); }
   @media (max-width: 40rem) { .cat { padding-inline: 0.55rem; } }
   .group { min-width: 0; }
   .group .row { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.75rem, 1fr)); gap: 0.4rem; }
   .comp { display: grid; justify-items: center; align-content: center; gap: 0.25rem; min-height: 4.25rem; min-width: 0; padding: 0.35rem 0.3rem; border: 1px solid transparent; border-radius: 6px; background: var(--field); color: var(--fg);
-    font-size: 0.8125rem; font-weight: 500; line-height: 1.2; text-align: center; cursor: pointer; }
+    font-size: 0.8125rem; font-weight: 500; line-height: 1.2; text-align: center; cursor: pointer;
+    border-radius: 10px; transition: transform 0.3s var(--ease), box-shadow 0.3s var(--ease), border-color 0.2s, background-color 0.2s; }
   .comp svg { width: 2.6rem; height: 1.45rem; overflow: visible; color: var(--airframe); }
-  .comp:hover:not(:disabled) { border-color: var(--act); background: var(--act-soft); }
+  .comp:hover:not(:disabled) { border-color: var(--act); background: var(--act-soft); transform: translateY(-2px); box-shadow: 0 10px 18px -14px rgba(30, 90, 150, 0.6); }
+  .comp:active:not(:disabled) { transform: translateY(0) scale(0.97); }
   .comp:disabled { opacity: 0.45; cursor: not-allowed; }
   /* a phone keeps the parts on two rows that scroll sideways, so the page stays short */
   /* and the kinds of part on one line that scrolls sideways too; where new parts go is said under them */
@@ -603,7 +594,8 @@
   .flog-table .bad { color: var(--bad); } .flog-table .good { color: var(--ok-fg); font-weight: 650; }
 
   /* status bar: always in reach */
-  .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--dock); color: var(--dock-fg); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--dock); color: var(--dock-fg); padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-top: 1px solid var(--line); box-shadow: 0 -10px 30px -22px rgba(27, 42, 65, 0.35); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
   .dock .wrap { display: flex; align-items: center; gap: 0.5rem 1rem; padding-block: 0.6rem; }
   .dock dl { margin: 0; display: flex; gap: 0.25rem 2rem; flex: 1 1 auto; min-width: 0; flex-wrap: wrap; }
   .dock dt { font-size: 0.8125rem; line-height: 1.25; color: var(--dock-muted); }
@@ -611,7 +603,7 @@
   .dock dd.bad { color: var(--dock-bad); }
   .dock dd.good { color: var(--dock-ok); }
   .dock .btn { flex: none; min-height: 2.75rem; padding-inline: 1.35rem; font-size: 1rem; font-weight: 700; }
-  .dock .btn:focus-visible { outline-color: #fff; }
+  
   @media (max-width: 40rem) { .dock dl { gap: 0.25rem 0.9rem; } .dock dd { font-size: 1rem; } .dock .btn { padding-inline: 1rem; } }
   @media (max-width: 26.25rem) { .dock .opt { display: none; } }
 

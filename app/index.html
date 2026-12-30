@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Launch conditions - Athens</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 1c5 5 6 10 6 15v12H10V16C10 11 11 6 16 1z' fill='%231f3fbf'/%3E%3Cpath d='M10 18l-7 8v5l7-3zM22 18l7 8v5l-7-3z' fill='%23f0641e'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 1c5 5 6 10 6 15v12H10V16C10 11 11 6 16 1z' fill='%231e5a96'/%3E%3Cpath d='M10 18l-7 8v5l7-3zM22 18l7 8v5l-7-3z' fill='%23c65a3a'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Marcellus&display=swap">
 <link rel="stylesheet" href="../athens.css">
+<script src="../athens.js" defer></script>
 <link rel="stylesheet" href="../auth.css">
 <style>
   /* Conditions: fill the four numbers in from the forecast, check them, save. Saved conditions sit
@@ -20,7 +21,7 @@
   .cols > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; min-width: 0; }
   @media (min-width: 1120px) { .cols { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 2.5rem; } }
 
-  .entry { background: var(--surface); border-radius: 12px; border: 1px solid var(--line); }
+  .entry { background: var(--surface); border-radius: 16px; border: 1px solid var(--line); box-shadow: var(--shadow); }
   .wx, form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.9rem; padding: 1.25rem; }
   form { border-top: 1px solid var(--line); gap: 1.1rem; }
   .wx-row { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1.1fr) minmax(0, 0.8fr); gap: 0.75rem; }

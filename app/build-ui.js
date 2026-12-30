@@ -438,11 +438,11 @@
     if ($("show-cgcp").checked && s.cp_mm != null) {
       const r = 7 * px;
       const cg = svgEl("g", { "aria-label": "Centre of gravity", "pointer-events": "none" }, lay.top);
-      svgEl("circle", { cx: s.cg_mm, cy: 0, r, fill: "#fff", stroke: "#1f3fbf", "stroke-width": sw(1.4) }, cg);
-      svgEl("path", { d: `M ${s.cg_mm} 0 L ${s.cg_mm} ${-r} A ${r} ${r} 0 0 1 ${s.cg_mm + r} 0 Z M ${s.cg_mm} 0 L ${s.cg_mm} ${r} A ${r} ${r} 0 0 1 ${s.cg_mm - r} 0 Z`, fill: "#1f3fbf" }, cg);
+      svgEl("circle", { cx: s.cg_mm, cy: 0, r, fill: "#fff", stroke: "#1e5a96", "stroke-width": sw(1.4) }, cg);
+      svgEl("path", { d: `M ${s.cg_mm} 0 L ${s.cg_mm} ${-r} A ${r} ${r} 0 0 1 ${s.cg_mm + r} 0 Z M ${s.cg_mm} 0 L ${s.cg_mm} ${r} A ${r} ${r} 0 0 1 ${s.cg_mm - r} 0 Z`, fill: "#1e5a96" }, cg);
       const cp = svgEl("g", { "aria-label": "Centre of pressure", "pointer-events": "none" }, lay.top);
-      svgEl("circle", { cx: s.cp_mm, cy: 0, r, fill: "#fff", stroke: "#d23b3b", "stroke-width": sw(1.4) }, cp);
-      svgEl("circle", { cx: s.cp_mm, cy: 0, r: r * 0.62, fill: "#d23b3b" }, cp);
+      svgEl("circle", { cx: s.cp_mm, cy: 0, r, fill: "#fff", stroke: "#b8452a", "stroke-width": sw(1.4) }, cp);
+      svgEl("circle", { cx: s.cp_mm, cy: 0, r: r * 0.62, fill: "#b8452a" }, cp);
     }
     if (selected) document.querySelectorAll(`#svg [data-id="${selected}"]`).forEach(n => {
       n.classList.add("hl"); n.querySelectorAll?.(".fillable, rect, path").forEach(k => k.classList.add("hl")); });

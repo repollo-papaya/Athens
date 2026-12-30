@@ -112,9 +112,9 @@
   // ---------------- colours from the page's tokens (light and dark) ----------------
   function colors() {
     const cs = getComputedStyle(st.root), v = (n, d) => (cs.getPropertyValue(n) || "").trim() || d;
-    return { sky: v("--sky", "#cfe0fb"), ground: v("--ground", "#0e1c47"), fg: v("--fg", "#0e1c47"), muted: v("--muted", "#4c5b84"),
-             line: v("--line", "#cdd8ec"), accent: v("--accent", "#f0641e"), act: v("--act", "#1f3fbf"), airframe: v("--airframe", "#1f3fbf"),
-             chute: v("--chute", "#cf3a1d"), canvas: v("--canvas", "#fff"), surface: v("--surface", "#fff"), font: v("--font", "sans-serif") };
+    return { sky: v("--sky", "#f2f6fa"), ground: v("--ground", "#1c3f66"), fg: v("--fg", "#1b2a41"), muted: v("--muted", "#5b6474"),
+             line: v("--line", "#e7e1d5"), accent: v("--accent", "#c65a3a"), act: v("--act", "#1e5a96"), airframe: v("--airframe", "#1e5a96"),
+             chute: v("--chute", "#b8452a"), canvas: v("--canvas", "#fff"), surface: v("--surface", "#fff"), font: v("--font", "sans-serif") };
   }
   function fit(cv) {
     const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1, W = Math.max(1, Math.round(r.width)), H = Math.max(1, Math.round(r.height));
@@ -455,7 +455,6 @@
     cmp.addEventListener("change", () => { st.compare = cmp.checked; draw(); });
     scrub.addEventListener("input", () => { if (st.playing) play(false); st.t = Number(scrub.value) / 100; draw(); renderControls(); });
     new ResizeObserver(() => { if (st && !st.playing) draw(); }).observe(root);
-    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (st && !st.playing) draw(); });
     return { root, windSeg, rodSeg, speedSeg, playBtn, cmp, main, close, scrub, cap, read, table, tableNote };
   }
 

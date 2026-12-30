@@ -6,11 +6,12 @@
 <title>Athens Rocket Designer</title>
 <meta name="description" content="Design, check, build and fly an American Rocketry Challenge rocket, step by step. Made for first-time rocketeers.">
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 1c5 5 6 10 6 15v12H10V16C10 11 11 6 16 1z' fill='%231f3fbf'/%3E%3Cpath d='M10 18l-7 8v5l7-3zM22 18l7 8v5l-7-3z' fill='%23f0641e'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 1c5 5 6 10 6 15v12H10V16C10 11 11 6 16 1z' fill='%231e5a96'/%3E%3Cpath d='M10 18l-7 8v5l7-3zM22 18l7 8v5l-7-3z' fill='%23c65a3a'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Marcellus&display=swap">
 <link rel="stylesheet" href="athens.css">
+<script src="athens.js" defer></script>
 <style>
   /* Home: the flight to aim for, drawn to scale; the six steps in order; the words, keyed to a drawing
      of the team rocket; habits and the score; the team's project notes folded away. */
@@ -20,9 +21,10 @@
   h2 + .intro { color: var(--muted); max-width: 60ch; margin-top: 0.5rem; }
 
   /* the flight */
-  .hero { background: var(--sky); }
+  .hero { background: linear-gradient(180deg, var(--sky) 0%, #fafbfc 70%, #fff 100%); }
   .hero .wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; padding-top: 2.5rem; }
-  .hero h1 { font-size: clamp(2.125rem, 4.4vw, 3.5rem); font-weight: 800; font-stretch: 120%; line-height: 1.02; letter-spacing: -0.025em; }
+  .hero h1 { font-size: clamp(2.25rem, 4.6vw, 3.75rem); line-height: 1.04; letter-spacing: 0; }
+  .hero .eyebrow { display: inline-block; margin-bottom: 1rem; font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent); }
   .lede { margin-top: 1.25rem; font-size: 1.125rem; line-height: 1.5; max-width: 46ch; }
   .btns { display: flex; flex-wrap: wrap; gap: 0.6rem; }
   .hero .btns { margin-top: 1.5rem; }
@@ -50,7 +52,9 @@
     .hero .wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: 3rem; }
     .hero .say { padding-bottom: 3rem; }
   }
-  .ground { background: var(--ground); color: #fff; }
+  .ground { position: relative; background: var(--ground); color: #fff; }
+  .ground::before { content: ""; display: block; height: 12px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='12' viewBox='0 0 24 12'%3E%3Cpath d='M0 11.25H24M3 11.25V3.75H15V8.25H7.5V6H11.25' fill='none' stroke='%23ffffff' stroke-width='1.5'/%3E%3C/svg%3E") left 4px / 24px 12px repeat-x; opacity: 0.4; }
+  .ground ul { padding-top: 0.75rem !important; }
   .ground ul { list-style: none; margin: 0 auto; padding-block: 1.25rem; display: grid; gap: 0.75rem 3rem; font-size: 0.9375rem; line-height: 1.45; }
   .ground strong { display: block; font-size: 1.0625rem; font-stretch: 110%; }
   @media (min-width: 700px) { .ground ul { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -58,7 +62,9 @@
   /* steps */
   .steps { list-style: none; counter-reset: step; margin: 1.75rem 0 0; padding: 0; }
   .steps li { counter-increment: step; display: grid; grid-template-columns: 2.75rem minmax(0, 1fr); gap: 0.25rem 0.5rem; padding: 1.1rem 0; border-top: 1px solid var(--line); }
-  .steps li::before { content: counter(step); grid-row: 1 / span 3; font-size: 1.75rem; font-weight: 800; font-stretch: 125%; line-height: 1; color: var(--act); }
+  .steps li { transition: background-color 0.3s var(--ease); }
+  .steps li:hover { background: linear-gradient(90deg, var(--marble), rgba(248, 246, 241, 0)); }
+  .steps li::before { content: counter(step, upper-roman); grid-row: 1 / span 3; font-family: var(--display); font-size: 1.75rem; line-height: 1; color: var(--act); }
   .steps h3 { font-size: 1.125rem; }
   .steps p { color: var(--muted); max-width: 62ch; }
   .steps .go a { display: inline-block; padding: 0.35rem 0; font-weight: 600; }
@@ -78,7 +84,7 @@
   .key .motor { fill: var(--edge); stroke: none; } .key .tab { fill: var(--accent); fill-opacity: 0.35; }
   .key .lead { fill: var(--fg); } .key .chute, .key .dim { stroke: var(--accent); stroke-width: 2; }
   .key .in * { stroke-dasharray: 4 3; stroke: var(--muted); } .key .leader { stroke: var(--edge); stroke-width: 1; }
-  .key .cg, .key .cp { fill: #fff; stroke: #1f3fbf; } .key .cgq { fill: #1f3fbf; stroke: none; } .key .cp { stroke: #d23b3b; } .key .cpd { fill: #d23b3b; stroke: none; }
+  .key .cg, .key .cp { fill: #fff; stroke: #1e5a96; } .key .cgq { fill: #1e5a96; stroke: none; } .key .cp { stroke: #b8452a; } .key .cpd { fill: #b8452a; stroke: none; }
   .key span, .gloss .n { display: inline-grid; place-items: center; width: 1.375rem; height: 1.375rem; border-radius: 50%; background: var(--fg); color: var(--bg); font-size: 0.75rem; font-weight: 700; line-height: 1; }
   .key span { position: absolute; transform: translate(-50%, -50%); }
   .words h3 { margin-top: 2.25rem; font-size: 1.125rem; }
@@ -94,7 +100,7 @@
   .two h2 { font-size: 1.375rem; margin-bottom: 0.9rem; }
   .two ul { margin: 0; padding-left: 1.15rem; display: grid; gap: 0.5rem; }
   .two ::marker { color: var(--act); }
-  .score { background: var(--surface); border-radius: 12px; padding: 1.5rem; display: grid; gap: 0.75rem; align-content: start; }
+  .score { background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 16px; padding: 1.5rem; display: grid; gap: 0.75rem; align-content: start; }
   .score h2 { margin: 0; }
   .formula { font-size: 1.0625rem; font-weight: 600; line-height: 1.6; }
   .score table { border-collapse: collapse; width: 100%; font-size: 0.9375rem; }
@@ -104,7 +110,7 @@
 
   /* team notes */
   .team { border-block: 1px solid var(--line); }
-  .team > summary { cursor: pointer; padding: 1rem 0; font-weight: 700; font-stretch: var(--wide); }
+  .team > summary { cursor: pointer; padding: 1rem 0; font-weight: 700; }
   .team > summary small { font-size: 0.875rem; font-weight: 400; font-stretch: 100%; color: var(--muted); margin-left: 0.5rem; }
   .team-body { padding: 0.5rem 0 2rem; display: grid; gap: 2rem; }
   .team-body h3 { margin-bottom: 0.6rem; }
@@ -129,6 +135,7 @@
     <section class="hero">
       <div class="wrap">
       <div class="say">
+        <span class="eyebrow">American Rocketry Challenge 2027</span>
         <h1>Fly two eggs to 800&nbsp;feet and bring them back whole.</h1>
         <p class="lede">Athens helps first-time teams design, check, build and fly a rocket for the 2027 American Rocketry Challenge. It tests your design in OpenRocket, then gives you the files to cut and print and a guide for every step to launch day.</p>
         <div class="btns">
@@ -170,7 +177,7 @@
   <section class="wrap" aria-labelledby="steps-h">
     <h2 id="steps-h">Six steps from idea to a better flight</h2>
     <p class="intro">Your rocket carries over from one step to the next, so you can go back and change anything.</p>
-    <ol class="steps">
+    <ol class="steps" data-reveal-children>
       <li><h3>Tell it the weather</h3><p>Field height, wind, temperature and humidity. Thin, warm air lets a rocket fly higher; wind makes it drift.</p><div class="go"><a href="app/">Enter conditions</a><span>Conditions page</span></div></li>
       <li><h3>Design the rocket</h3><p>Let Athens design one from the team&rsquo;s parts, or build your own by adding a nose, tubes, fins and a parachute.</p><div class="go"><a href="app/design.html#auto">Design it</a><span>Auto or Build tab</span></div></li>
       <li><h3>Check it flies</h3><p>Pick a motor, check the contest rules, and simulate in OpenRocket for the height and flight time.</p><div class="go"><a href="app/design.html#fly">Check and simulate</a><span>Fly tab</span></div></li>
@@ -183,7 +190,7 @@
   <section class="wrap words" aria-labelledby="words-h">
     <h2 id="words-h">Words you&rsquo;ll see in the app</h2>
     <p class="intro">You don&rsquo;t need to know these to start. Come back when one comes up.</p>
-    <div class="key" aria-hidden="true">
+    <div class="key" aria-hidden="true" data-reveal>
       <svg viewBox="-10 -112 795 224">
         <g class="fins"><path d="M672 -28 L704 -78 H742 L760 -28Z M672 28 L704 78 H742 L760 28Z"/></g>
         <path class="air" d="M0 0 C6 -22 34 -33 63.5 -33 H388.5 L445.7 -28.2 H765.7 V28.2 H445.7 L388.5 33 H63.5 C34 33 6 22 0 0Z M63.5 -33 V33 M388.5 -33 V33 M445.7 -28.2 V28.2"/>
@@ -201,7 +208,7 @@
       <span style="left:5.03%;top:0%">1</span><span style="left:26.42%;top:0%">2</span><span style="left:44.40%;top:100%">3</span><span style="left:50.94%;top:0%">4</span><span style="left:53.58%;top:100%">5</span><span style="left:57.99%;top:0%">6</span><span style="left:62.39%;top:100%">7</span><span style="left:71.70%;top:0%">8</span><span style="left:88.05%;top:100%">9</span><span style="left:91.57%;top:0%">10</span>
     </div>
     <h3>On the rocket</h3>
-    <dl class="gloss">
+    <dl class="gloss" data-reveal-children>
       <div><dt><b class="n">1</b>Nose weight <span>ballast</span></dt><dd>Lead shot or clay in the nose to move the CG forward (more stable) or to trim the height down to the target.</dd></div>
       <div><dt><b class="n">2</b>BT-80, BT-70</dt><dd>Standard body tube sizes: BT-80 is 2.6 in (66 mm) across, BT-70 is 2.22 in (56 mm). The rules require a BT-80 section.</dd></div>
       <div><dt><b class="n">3</b>Rail buttons</dt><dd>Small knobs that slide in the launch rail to guide the rocket for the first few feet.</dd></div>
@@ -214,7 +221,7 @@
       <div><dt><b class="n">10</b>Fin tabs</dt><dd>Parts of the fins that go through slots in the body tube and are glued to the motor mount. Much stronger than gluing fins to the outside.</dd></div>
     </dl>
     <h3>About the flight</h3>
-    <dl class="gloss">
+    <dl class="gloss" data-reveal-children>
       <div><dt>Apogee</dt><dd>The highest point of the flight. The contest scores how close it is to the target height.</dd></div>
       <div><dt>Ejection delay</dt><dd>Seconds between the motor burning out and the charge that pushes the parachute out. Best set so it fires near apogee.</dd></div>
       <div><dt>Motor code <span>F59WT-12A</span></dt><dd>F is the power class, 59 the average push in newtons, WT the propellant, 12 the longest delay in seconds (A: adjustable).</dd></div>
@@ -222,7 +229,7 @@
     </dl>
   </section>
 
-  <div class="wrap two">
+  <div class="wrap two" data-reveal-children>
     <section>
       <h2>Good habits that win flights</h2>
       <ul>
@@ -286,7 +293,7 @@
   </details>
   </div>
 
-  <footer class="wrap">Athens is built for first-time rocketeers in the American Rocketry Challenge. Code: <a href="https://github.com/repollo-papaya/Athens">repollo-papaya/Athens</a></footer>
+  <footer class="wrap" data-reveal>Athens is built for first-time rocketeers in the American Rocketry Challenge. Code: <a href="https://github.com/repollo-papaya/Athens">repollo-papaya/Athens</a></footer>
 </main>
 </body>
 </html>
